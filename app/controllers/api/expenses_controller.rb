@@ -1,0 +1,95 @@
+module Api
+  class ExpensesController < BaseController
+    DEFAULT_PER_PAGE = 20
+
+    def combined_list
+      items = normalized_records
+      page = params.fetch(:page, 1).to_i
+      per_page = params.fetch(:per_page, DEFAULT_PER_PAGE).to_i.clamp(1, 100)
+      offset = (page - 1) * per_page
+      paged_items = items.slice(offset, per_page) || []
+
+      render json: {
+        page:,
+        has_next_page: offset + per_page < items.length,
+        items: paged_items
+      }
+    end
+
+    private
+
+    def normalized_records
+      records = collection_records + standalone_item_records
+      records = apply_category_filter(records)
+      records = apply_search(records)
+      sort_records(records)
+    end
+
+    def collection_records
+      current_user.expense_collections.includes(:expense_category).map do |collection|
+        {
+          record_type: "collection",
+          id: collection.id,
+          title: collection.name,
+          amount: format_amount(collection.total),
+          date: collection.display_date,
+          sort_amount: collection.total.to_d,
+          category: category_payload(collection.expense_category)
+        }
+      end
+    end
+
+    def standalone_item_records
+      current_user.expense_items.where(expense_collection_id: nil).includes(:expense_category).map do |item|
+        {
+          record_type: "item",
+          id: item.id,
+          title: item.name,
+          amount: format_amount(item.amount),
+          date: item.expense_date,
+          sort_amount: item.amount.to_d,
+          category: category_payload(item.expense_category)
+        }
+      end
+    end
+
+    def apply_search(records)
+      search = params[:search].to_s.strip.downcase
+      return records if search.blank?
+
+      records.select { |record| record[:title].to_s.downcase.include?(search) }
+    end
+
+    def apply_category_filter(records)
+      category_id = params[:category_id].presence&.to_i
+      return records unless category_id
+
+      records.select { |record| record.dig(:category, :id) == category_id }
+    end
+
+    def sort_records(records)
+      case params[:sort]
+      when "amount_asc"
+        records.sort_by { |record| [ record[:sort_amount], -record[:date].jd ] }
+      when "amount_desc"
+        records.sort_by { |record| [ -record[:sort_amount], -record[:date].jd ] }
+      when "date_asc"
+        records.sort_by { |record| [ record[:date], record[:title] ] }
+      else
+        records.sort_by { |record| [ -record[:date].jd, record[:title] ] }
+      end.map { |record| record.except(:sort_amount) }
+    end
+
+    def category_payload(category)
+      {
+        id: category.id,
+        name: category.name,
+        icon: category.icon
+      }
+    end
+
+    def format_amount(amount)
+      format("%.2f", amount)
+    end
+  end
+end

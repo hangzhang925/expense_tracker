@@ -4,12 +4,26 @@ require "rails/test_help"
 
 module ActiveSupport
   class TestCase
-    # Run tests in parallel with specified workers
     parallelize(workers: :number_of_processors, with: :threads)
-
-    # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
-    fixtures :all
-
-    # Add more helper methods to be used by all tests here...
   end
+end
+
+module AuthenticationTestHelper
+  def with_allowed_emails(*emails)
+    original_allowed_emails = ENV["ALLOWED_EMAILS"]
+    ENV["ALLOWED_EMAILS"] = emails.join(",")
+    yield
+  ensure
+    ENV["ALLOWED_EMAILS"] = original_allowed_emails
+  end
+
+  def sign_in_as(user)
+    with_allowed_emails(user.email) do
+      post "/auth/google", params: { id_token: "dev:#{user.email}" }
+    end
+  end
+end
+
+class ActionDispatch::IntegrationTest
+  include AuthenticationTestHelper
 end

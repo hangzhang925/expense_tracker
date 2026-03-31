@@ -1,0 +1,83 @@
+module Api
+  class ExpenseItemsController < BaseController
+    def index
+      items = scoped_items.includes(:expense_category, receipts_attachments: :blob).order(expense_date: :desc)
+      render json: { expense_items: items.map { |item| item_payload(item) } }
+    end
+
+    def show
+      item = scoped_items.includes(:expense_category, receipts_attachments: :blob).find(params[:id])
+      render json: { expense_item: item_payload(item) }
+    end
+
+    def create
+      item = scoped_items.new(item_params)
+      attach_receipts(item)
+      item.save!
+      render json: { expense_item: item_payload(item) }, status: :created
+    end
+
+    def update
+      item = scoped_items.find(params[:id])
+      item.assign_attributes(item_params)
+      attach_receipts(item)
+      item.save!
+      render json: { expense_item: item_payload(item) }
+    end
+
+    def destroy
+      item = scoped_items.find(params[:id])
+      item.destroy!
+      head :no_content
+    end
+
+    private
+
+    def scoped_items
+      current_user.expense_items
+    end
+
+    def item_params
+      permitted = params.require(:expense_item).permit(
+        :name,
+        :amount,
+        :expense_date,
+        :notes,
+        :expense_category_id,
+        :expense_collection_id,
+        metadata: {}
+      )
+      permitted[:expense_collection_id] = nil if permitted[:expense_collection_id].blank?
+      permitted
+    end
+
+    def attach_receipts(item)
+      uploads = params.dig(:expense_item, :receipts) || Array.wrap(params.dig(:expense_item, :receipt)).compact
+      return if uploads.blank?
+
+      item.receipts.attach(uploads)
+    end
+
+    def item_payload(item)
+      {
+        id: item.id,
+        name: item.name,
+        amount: format_amount(item.amount),
+        expense_date: item.expense_date,
+        notes: item.notes,
+        metadata: item.metadata,
+        expense_collection_id: item.expense_collection_id,
+        category: {
+          id: item.expense_category.id,
+          name: item.expense_category.name,
+          icon: item.expense_category.icon
+        },
+        receipt_urls: item.receipt_urls
+      }
+    end
+
+    def format_amount(amount)
+      format("%.2f", amount)
+    end
+  end
+end

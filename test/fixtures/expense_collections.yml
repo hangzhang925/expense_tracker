@@ -1,0 +1,17 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  name: MyString
+  start_date: 2026-03-30
+  end_date: 2026-03-30
+  total: 9.99
+  user: one
+  expense_category: one
+
+two:
+  name: MyString
+  start_date: 2026-03-30
+  end_date: 2026-03-30
+  total: 9.99
+  user: two
+  expense_category: two
