@@ -18,3 +18,13 @@ Use the verification pass to confirm:
 - There is no broken layout, unexpected overflow, or horizontal scrolling in the tested views.
 
 At minimum, inspect the changed screen in a realistic browser session and check responsive behavior when the change could affect layout.
+
+## Data Lifecycle Rule
+
+Never do hard-delete for application data. Always use soft delete.
+
+When a record needs to be deleted:
+- Add or use a `status` column on the model.
+- Mark the record as `status = deleted` instead of removing the row.
+- Ensure normal API queries and application scopes do not return records with `status = deleted`.
+- Prefer explicit active/default scopes so soft-deleted data is excluded consistently.

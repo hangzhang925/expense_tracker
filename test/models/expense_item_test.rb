@@ -2,14 +2,16 @@ require "test_helper"
 
 class ExpenseItemTest < ActiveSupport::TestCase
   test "recalculates collection totals and dates after lifecycle changes" do
-    user = User.create!(email: "owner@example.com", name: "Owner", google_sub: "owner-sub")
-    category = user.expense_categories.create!(name: "Travel", icon: "plane")
-    collection = user.expense_collections.create!(name: "Tokyo Trip", expense_category: category)
+    user = create_user_with_ledger(email: "owner@example.com", name: "Owner", identifier: "owner-sub")
+    ledger = user.default_ledger
+    category = user.expense_categories.create!(name: "Travel", icon: "plane", ledger:)
+    collection = user.expense_collections.create!(name: "Tokyo Trip", expense_category: category, ledger:)
 
     first_item = user.expense_items.create!(
       name: "Flight",
       amount: 120.50,
       expense_date: Date.new(2026, 3, 18),
+      ledger:,
       expense_category: category,
       expense_collection: collection
     )
@@ -23,6 +25,7 @@ class ExpenseItemTest < ActiveSupport::TestCase
       name: "Hotel",
       amount: 300,
       expense_date: Date.new(2026, 3, 20),
+      ledger:,
       expense_category: category,
       expense_collection: collection
     )
@@ -32,7 +35,7 @@ class ExpenseItemTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 3, 18), collection.start_date
     assert_equal Date.new(2026, 3, 20), collection.end_date
 
-    first_item.destroy!
+    first_item.soft_delete!
 
     collection.reload
     assert_equal BigDecimal("300.0"), collection.total
@@ -48,15 +51,17 @@ class ExpenseItemTest < ActiveSupport::TestCase
   end
 
   test "rejects item when collection category does not match" do
-    user = User.create!(email: "owner2@example.com", name: "Owner 2", google_sub: "owner-sub-2")
-    food = user.expense_categories.create!(name: "Food", icon: "utensils")
-    travel = user.expense_categories.create!(name: "Travel", icon: "plane")
-    collection = user.expense_collections.create!(name: "Trip", expense_category: travel)
+    user = create_user_with_ledger(email: "owner2@example.com", name: "Owner 2", identifier: "owner-sub-2")
+    ledger = user.default_ledger
+    food = user.expense_categories.create!(name: "Food", icon: "utensils", ledger:)
+    travel = user.expense_categories.create!(name: "Travel", icon: "plane", ledger:)
+    collection = user.expense_collections.create!(name: "Trip", expense_category: travel, ledger:)
 
     item = user.expense_items.new(
       name: "Lunch",
       amount: 25,
       expense_date: Date.new(2026, 3, 1),
+      ledger:,
       expense_category: food,
       expense_collection: collection
     )
