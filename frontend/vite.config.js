@@ -31,9 +31,12 @@ export default defineConfig({
     })
   ],
   server: {
+    host: "127.0.0.1",
     port: 5173,
+    allowedHosts: [ ".trycloudflare.com", "lyonexpense.com", "www.lyonexpense.com" ],
     proxy: {
       "/auth": "http://127.0.0.1:3000",
+      "/ledgers": "http://127.0.0.1:3000",
       "/summary": "http://127.0.0.1:3000",
       "/expenses": "http://127.0.0.1:3000",
       "/expense_items": "http://127.0.0.1:3000",

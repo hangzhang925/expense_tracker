@@ -1,8 +1,11 @@
 class ExpenseItem < ApplicationRecord
+  include SoftDeletable
+
   MAX_RECEIPT_SIZE = 10.megabytes
   ALLOWED_RECEIPT_TYPES = %w[image/png image/jpeg image/webp image/heic].freeze
 
   belongs_to :user
+  belongs_to :ledger
   belongs_to :expense_category
   belongs_to :expense_collection, optional: true
 
@@ -11,13 +14,12 @@ class ExpenseItem < ApplicationRecord
   validates :name, presence: true
   validates :amount, numericality: { greater_than: 0 }
   validates :expense_date, presence: true
-  validate :category_belongs_to_user
-  validate :collection_belongs_to_user
+  validate :category_belongs_to_ledger
+  validate :collection_belongs_to_ledger
   validate :collection_category_matches_item_category
   validate :receipts_are_valid
 
   after_save_commit :recalculate_related_collections_after_save
-  after_destroy_commit :recalculate_related_collections_after_destroy
 
   def receipt_urls
     receipts.map do |receipt|
@@ -25,20 +27,28 @@ class ExpenseItem < ApplicationRecord
     end
   end
 
-  private
-
-  def category_belongs_to_user
-    return if expense_category.blank? || user.blank?
-    return if expense_category.user_id == user_id
-
-    errors.add(:expense_category, "must belong to the same user")
+  def soft_delete!
+    transaction do
+      target_collection_id = expense_collection_id
+      update!(status: "deleted")
+      Collections::RecalculateTotals.call(target_collection_id) if target_collection_id
+    end
   end
 
-  def collection_belongs_to_user
-    return if expense_collection.blank? || user.blank?
-    return if expense_collection.user_id == user_id
+  private
 
-    errors.add(:expense_collection, "must belong to the same user")
+  def category_belongs_to_ledger
+    return if expense_category.blank? || ledger.blank?
+    return if expense_category.ledger_id == ledger_id
+
+    errors.add(:expense_category, "must belong to the same ledger")
+  end
+
+  def collection_belongs_to_ledger
+    return if expense_collection.blank? || ledger.blank?
+    return if expense_collection.ledger_id == ledger_id
+
+    errors.add(:expense_collection, "must belong to the same ledger")
   end
 
   def collection_category_matches_item_category
@@ -69,11 +79,5 @@ class ExpenseItem < ApplicationRecord
     collection_ids.compact.uniq.each do |collection_id|
       Collections::RecalculateTotals.call(collection_id)
     end
-  end
-
-  def recalculate_related_collections_after_destroy
-    return unless expense_collection_id
-
-    Collections::RecalculateTotals.call(expense_collection_id)
   end
 end

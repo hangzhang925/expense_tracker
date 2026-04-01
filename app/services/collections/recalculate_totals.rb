@@ -9,10 +9,10 @@ module Collections
     end
 
     def call
-      collection = ExpenseCollection.find_by(id: @collection_id)
+      collection = ExpenseCollection.active.find_by(id: @collection_id)
       return unless collection
 
-      scope = collection.expense_items
+      scope = collection.expense_items.active
 
       collection.update_columns(
         total: scope.sum(:amount),

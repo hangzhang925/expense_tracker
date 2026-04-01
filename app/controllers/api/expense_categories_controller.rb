@@ -1,34 +1,38 @@
 module Api
   class ExpenseCategoriesController < BaseController
+    before_action :require_current_ledger!
+
     def index
-      render json: { categories: current_user.expense_categories.order(:name).map { |category| category_payload(category) } }
+      render json: { categories: scoped_categories.order(:name).map { |category| category_payload(category) } }
     end
 
     def show
-      category = current_user.expense_categories.find(params[:id])
+      category = scoped_categories.find(params[:id])
       render json: { category: category_payload(category) }
     end
 
     def create
-      category = current_user.expense_categories.create!(category_params)
+      category = scoped_categories.create!(category_params.merge(user: current_user))
       render json: { category: category_payload(category) }, status: :created
     end
 
     def update
-      category = current_user.expense_categories.find(params[:id])
+      category = scoped_categories.find(params[:id])
       category.update!(category_params)
       render json: { category: category_payload(category) }
     end
 
     def destroy
-      category = current_user.expense_categories.find(params[:id])
-      category.destroy!
+      category = scoped_categories.find(params[:id])
+      category.soft_delete!
       head :no_content
-    rescue ActiveRecord::DeleteRestrictionError => error
-      render_error(error.message, :unprocessable_entity)
     end
 
     private
+
+    def scoped_categories
+      current_ledger.expense_categories.active
+    end
 
     def category_params
       params.require(:expense_category).permit(:name, :icon)

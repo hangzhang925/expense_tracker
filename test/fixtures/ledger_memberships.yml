@@ -1,0 +1,13 @@
+one_owner:
+  ledger: one
+  user: one
+  role: owner
+  status: active
+  is_default: true
+
+two_owner:
+  ledger: two
+  user: two
+  role: owner
+  status: active
+  is_default: true

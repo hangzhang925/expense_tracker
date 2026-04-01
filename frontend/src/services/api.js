@@ -7,6 +7,14 @@ function normalizeError(error) {
   return error instanceof Error ? error : new Error(String(error || 'Request failed'))
 }
 
+function ledgerPath(ledgerId, path) {
+  if (!ledgerId) {
+    throw new Error('Active ledger is required')
+  }
+
+  return `/ledgers/${ledgerId}${path}`
+}
+
 async function parseResponse(response) {
   if (response.status === 204) {
     return null
@@ -108,108 +116,133 @@ function buildExpenseItemBody(payload) {
 
 export const api = {
   usesMocks: USE_MOCKS,
-  async getCurrentUser() {
-    const response = await safeRequest('/auth/me', { method: 'GET' }, 'getCurrentUser', {})
-    return response?.user || null
+  getCurrentUser() {
+    return safeRequest('/auth/me', { method: 'GET' }, 'getCurrentUser', {})
   },
   async loginWithGoogle(payload) {
-    const response = await safeRequest(
+    return safeRequest(
       '/auth/google',
       {
         method: 'POST',
         body: jsonBody({
           id_token: payload.idToken,
+          email: payload.email,
+          name: payload.name,
+          identifier: payload.identifier,
+          avatar_url: payload.avatarUrl,
         }),
       },
       'loginWithGoogle',
       payload,
     )
-
-    return response?.user || null
   },
   logout() {
     return safeRequest('/auth/logout', { method: 'DELETE' }, 'logout', {})
   },
-  async listCategories() {
-    const response = await safeRequest('/expense_categories', { method: 'GET' }, 'listCategories', {})
+  listLedgers() {
+    return safeRequest('/ledgers', { method: 'GET' }, 'listLedgers', {})
+  },
+  createLedger(payload) {
+    return safeRequest('/ledgers', { method: 'POST', body: jsonBody({ ledger: payload }) }, 'createLedger', payload)
+  },
+  updateLedger(ledgerId, payload) {
+    return safeRequest(`/ledgers/${ledgerId}`, { method: 'PATCH', body: jsonBody({ ledger: payload }) }, 'updateLedger', { ledgerId, ...payload })
+  },
+  deleteLedger(ledgerId) {
+    return safeRequest(`/ledgers/${ledgerId}`, { method: 'DELETE' }, 'deleteLedger', { ledgerId })
+  },
+  setDefaultLedger(ledgerId) {
+    return safeRequest(`/ledgers/${ledgerId}/default`, { method: 'POST' }, 'setDefaultLedger', { ledgerId })
+  },
+  listLedgerMembers(ledgerId) {
+    return safeRequest(ledgerPath(ledgerId, '/members'), { method: 'GET' }, 'listLedgerMembers', { ledgerId })
+  },
+  addLedgerMember(ledgerId, payload) {
+    return safeRequest(ledgerPath(ledgerId, '/members'), { method: 'POST', body: jsonBody({ member: payload }) }, 'addLedgerMember', { ledgerId, ...payload })
+  },
+  removeLedgerMember(ledgerId, userId) {
+    return safeRequest(ledgerPath(ledgerId, `/members/${userId}`), { method: 'DELETE' }, 'removeLedgerMember', { ledgerId, userId })
+  },
+  async listCategories(ledgerId) {
+    const response = await safeRequest(ledgerPath(ledgerId, '/expense_categories'), { method: 'GET' }, 'listCategories', { ledgerId })
     return response?.categories || []
   },
-  async createCategory(payload) {
+  async createCategory(ledgerId, payload) {
     const response = await safeRequest(
-      '/expense_categories',
+      ledgerPath(ledgerId, '/expense_categories'),
       { method: 'POST', body: jsonBody({ expense_category: payload }) },
       'createCategory',
-      payload,
+      { ledgerId, ...payload },
     )
     return response?.category
   },
-  async updateCategory(id, payload) {
+  async updateCategory(ledgerId, id, payload) {
     const response = await safeRequest(
-      `/expense_categories/${id}`,
+      ledgerPath(ledgerId, `/expense_categories/${id}`),
       { method: 'PATCH', body: jsonBody({ expense_category: payload }) },
       'updateCategory',
-      { id, ...payload },
+      { ledgerId, id, ...payload },
     )
     return response?.category
   },
-  deleteCategory(id) {
-    return safeRequest(`/expense_categories/${id}`, { method: 'DELETE' }, 'deleteCategory', { id })
+  deleteCategory(ledgerId, id) {
+    return safeRequest(ledgerPath(ledgerId, `/expense_categories/${id}`), { method: 'DELETE' }, 'deleteCategory', { ledgerId, id })
   },
-  async listCollections() {
-    const response = await safeRequest('/expense_collections', { method: 'GET' }, 'listCollections', {})
+  async listCollections(ledgerId) {
+    const response = await safeRequest(ledgerPath(ledgerId, '/expense_collections'), { method: 'GET' }, 'listCollections', { ledgerId })
     return response?.collections || []
   },
-  async createCollection(payload) {
+  async createCollection(ledgerId, payload) {
     const response = await safeRequest(
-      '/expense_collections',
+      ledgerPath(ledgerId, '/expense_collections'),
       { method: 'POST', body: jsonBody({ expense_collection: payload }) },
       'createCollection',
-      payload,
+      { ledgerId, ...payload },
     )
     return response?.collection
   },
-  async updateCollection(id, payload) {
+  async updateCollection(ledgerId, id, payload) {
     const response = await safeRequest(
-      `/expense_collections/${id}`,
+      ledgerPath(ledgerId, `/expense_collections/${id}`),
       { method: 'PATCH', body: jsonBody({ expense_collection: payload }) },
       'updateCollection',
-      { id, ...payload },
+      { ledgerId, id, ...payload },
     )
     return response?.collection
   },
-  deleteCollection(id) {
-    return safeRequest(`/expense_collections/${id}`, { method: 'DELETE' }, 'deleteCollection', { id })
+  deleteCollection(ledgerId, id) {
+    return safeRequest(ledgerPath(ledgerId, `/expense_collections/${id}`), { method: 'DELETE' }, 'deleteCollection', { ledgerId, id })
   },
-  async listItems() {
-    const response = await safeRequest('/expense_items', { method: 'GET' }, 'listItems', {})
+  async listItems(ledgerId) {
+    const response = await safeRequest(ledgerPath(ledgerId, '/expense_items'), { method: 'GET' }, 'listItems', { ledgerId })
     return response?.expense_items || []
   },
-  async createItem(payload) {
+  async createItem(ledgerId, payload) {
     const response = await safeRequest(
-      '/expense_items',
+      ledgerPath(ledgerId, '/expense_items'),
       { method: 'POST', body: buildExpenseItemBody(payload) },
       'createItem',
-      payload,
+      { ledgerId, ...payload },
     )
     return response?.expense_item
   },
-  async updateItem(id, payload) {
+  async updateItem(ledgerId, id, payload) {
     const response = await safeRequest(
-      `/expense_items/${id}`,
+      ledgerPath(ledgerId, `/expense_items/${id}`),
       { method: 'PATCH', body: buildExpenseItemBody(payload) },
       'updateItem',
-      { id, ...payload },
+      { ledgerId, id, ...payload },
     )
     return response?.expense_item
   },
-  deleteItem(id) {
-    return safeRequest(`/expense_items/${id}`, { method: 'DELETE' }, 'deleteItem', { id })
+  deleteItem(ledgerId, id) {
+    return safeRequest(ledgerPath(ledgerId, `/expense_items/${id}`), { method: 'DELETE' }, 'deleteItem', { ledgerId, id })
   },
-  getMonthlySummary(month) {
+  getMonthlySummary(ledgerId, month) {
     const query = month ? `?month=${encodeURIComponent(month)}` : ''
-    return safeRequest(`/summary/monthly${query}`, { method: 'GET' }, 'getMonthlySummary', { month })
+    return safeRequest(ledgerPath(ledgerId, `/summary/monthly${query}`), { method: 'GET' }, 'getMonthlySummary', { ledgerId, month })
   },
-  getCombinedList(params = {}) {
+  getCombinedList(ledgerId, params = {}) {
     const searchParams = new URLSearchParams()
 
     if (params.page) searchParams.set('page', String(params.page))
@@ -218,6 +251,11 @@ export const api = {
     if (params.search) searchParams.set('search', params.search)
 
     const query = searchParams.toString()
-    return safeRequest(`/expenses/combined_list${query ? `?${query}` : ''}`, { method: 'GET' }, 'getCombinedList', params)
+    return safeRequest(
+      ledgerPath(ledgerId, `/expenses/combined_list${query ? `?${query}` : ''}`),
+      { method: 'GET' },
+      'getCombinedList',
+      { ledgerId, ...params },
+    )
   },
 }

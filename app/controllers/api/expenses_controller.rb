@@ -2,6 +2,8 @@ module Api
   class ExpensesController < BaseController
     DEFAULT_PER_PAGE = 20
 
+    before_action :require_current_ledger!
+
     def combined_list
       items = normalized_records
       page = params.fetch(:page, 1).to_i
@@ -26,7 +28,7 @@ module Api
     end
 
     def collection_records
-      current_user.expense_collections.includes(:expense_category).map do |collection|
+      current_ledger.expense_collections.active.includes(:expense_category).map do |collection|
         {
           record_type: "collection",
           id: collection.id,
@@ -40,7 +42,7 @@ module Api
     end
 
     def standalone_item_records
-      current_user.expense_items.where(expense_collection_id: nil).includes(:expense_category).map do |item|
+      current_ledger.expense_items.active.where(expense_collection_id: nil).includes(:expense_category).map do |item|
         {
           record_type: "item",
           id: item.id,

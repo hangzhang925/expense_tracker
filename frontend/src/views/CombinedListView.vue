@@ -3,12 +3,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import IconGlyph from '../components/IconGlyph.vue'
+import LedgerSwitcher from '../components/LedgerSwitcher.vue'
 import RecordCard from '../components/RecordCard.vue'
 import { api } from '../services/api'
+import { useAuthStore } from '../stores/auth'
+import { useCatalogStore } from '../stores/catalog'
 import { useRecordsStore } from '../stores/records'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
+const catalog = useCatalogStore()
 const records = useRecordsStore()
 
 const searchDraft = ref(String(route.query.search || records.search || ''))
@@ -47,13 +52,13 @@ async function refreshList() {
 }
 
 async function loadMore() {
-  if (loading.value || !hasMore.value) {
+  if (loading.value || !hasMore.value || !auth.activeLedgerId) {
     return
   }
 
   loading.value = true
   const nextPage = page.value + 1
-  const result = await api.getCombinedList({
+  const result = await api.getCombinedList(auth.activeLedgerId, {
     page: nextPage,
     per_page: perPage,
     search: searchDraft.value,
@@ -80,6 +85,22 @@ function clearSearch() {
   searchDraft.value = ''
   sortDraft.value = 'date_desc'
   submitSearch()
+}
+
+async function handleLedgerChange(ledgerId) {
+  auth.setActiveLedger(ledgerId)
+  catalog.reset()
+  records.reset()
+  await Promise.all([catalog.bootstrap(), records.bootstrap()])
+  await refreshList()
+}
+
+async function handleSetDefault() {
+  if (!auth.activeLedgerId) {
+    return
+  }
+
+  await auth.setDefaultLedger(auth.activeLedgerId)
 }
 
 onMounted(async () => {
@@ -126,13 +147,22 @@ onBeforeUnmount(() => {
       <div class="section-head">
         <div>
           <h2>Combined list</h2>
-          <p>Collections and standalone items are normalized into one scrollable feed.</p>
+          <p>{{ auth.activeLedger?.name || 'No ledger selected' }}</p>
         </div>
         <span class="status-pill">
           <span class="status-dot"></span>
           {{ sourceBadge }}
         </span>
       </div>
+
+      <LedgerSwitcher
+        v-if="auth.ledgers.length"
+        :ledgers="auth.ledgers"
+        :active-ledger-id="auth.activeLedgerId"
+        :can-set-default="true"
+        @select-ledger="handleLedgerChange"
+        @set-default="handleSetDefault"
+      />
 
       <div class="tool-row">
         <label class="field" style="flex: 1 1 220px">

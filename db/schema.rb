@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_03_31_055114) do
+ActiveRecord::Schema[8.1].define(version: 2026_03_31_224500) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -42,9 +42,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_03_31_055114) do
   create_table "expense_categories", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "icon", null: false
+    t.integer "ledger_id", null: false
     t.string "name", null: false
+    t.string "status", default: "active", null: false
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
+    t.index ["ledger_id"], name: "index_expense_categories_on_ledger_id"
     t.index ["user_id", "name"], name: "index_expense_categories_on_user_id_and_name", unique: true
     t.index ["user_id"], name: "index_expense_categories_on_user_id"
   end
@@ -53,13 +56,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_03_31_055114) do
     t.datetime "created_at", null: false
     t.date "end_date"
     t.integer "expense_category_id", null: false
+    t.integer "ledger_id", null: false
     t.string "name", null: false
     t.date "start_date"
+    t.string "status", default: "active", null: false
     t.decimal "total", precision: 12, scale: 2, default: "0.0", null: false
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
     t.index ["end_date"], name: "index_expense_collections_on_end_date"
     t.index ["expense_category_id"], name: "index_expense_collections_on_expense_category_id"
+    t.index ["ledger_id"], name: "index_expense_collections_on_ledger_id"
     t.index ["start_date"], name: "index_expense_collections_on_start_date"
     t.index ["user_id"], name: "index_expense_collections_on_user_id"
   end
@@ -70,34 +76,70 @@ ActiveRecord::Schema[8.1].define(version: 2026_03_31_055114) do
     t.integer "expense_category_id", null: false
     t.integer "expense_collection_id"
     t.date "expense_date", null: false
+    t.integer "ledger_id", null: false
     t.json "metadata", default: {}, null: false
     t.string "name", null: false
     t.text "notes"
+    t.string "status", default: "active", null: false
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
     t.index ["expense_category_id"], name: "index_expense_items_on_expense_category_id"
     t.index ["expense_collection_id"], name: "index_expense_items_on_expense_collection_id"
     t.index ["expense_date"], name: "index_expense_items_on_expense_date"
+    t.index ["ledger_id"], name: "index_expense_items_on_ledger_id"
     t.index ["user_id"], name: "index_expense_items_on_user_id"
+  end
+
+  create_table "ledger_memberships", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.boolean "is_default", default: false, null: false
+    t.integer "ledger_id", null: false
+    t.string "role", default: "member", null: false
+    t.string "status", default: "active", null: false
+    t.datetime "updated_at", null: false
+    t.integer "user_id", null: false
+    t.index ["ledger_id", "user_id"], name: "index_ledger_memberships_on_ledger_id_and_user_id", unique: true
+    t.index ["ledger_id"], name: "index_ledger_memberships_on_ledger_id"
+    t.index ["user_id", "is_default"], name: "index_ledger_memberships_on_user_id_and_is_default"
+    t.index ["user_id"], name: "index_ledger_memberships_on_user_id"
+  end
+
+  create_table "ledgers", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.string "name", null: false
+    t.integer "owner_user_id", null: false
+    t.string "status", default: "active", null: false
+    t.datetime "updated_at", null: false
+    t.index ["owner_user_id", "name"], name: "index_ledgers_on_owner_user_id_and_name_active", unique: true, where: "status = 'active'"
+    t.index ["owner_user_id"], name: "index_ledgers_on_owner_user_id"
   end
 
   create_table "users", force: :cascade do |t|
     t.string "avatar_url"
     t.datetime "created_at", null: false
     t.string "email", null: false
-    t.string "google_sub"
+    t.string "identifier"
+    t.string "login_type", default: "google", null: false
     t.string "name", null: false
+    t.string "status", default: "active", null: false
     t.datetime "updated_at", null: false
     t.index ["email"], name: "index_users_on_email", unique: true
-    t.index ["google_sub"], name: "index_users_on_google_sub", unique: true
+    t.index ["identifier"], name: "index_users_on_identifier", unique: true
+    t.index ["login_type", "identifier"], name: "index_users_on_login_type_and_identifier", unique: true
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "expense_categories", "ledgers"
   add_foreign_key "expense_categories", "users"
   add_foreign_key "expense_collections", "expense_categories"
+  add_foreign_key "expense_collections", "ledgers"
   add_foreign_key "expense_collections", "users"
   add_foreign_key "expense_items", "expense_categories"
   add_foreign_key "expense_items", "expense_collections"
+  add_foreign_key "expense_items", "ledgers"
   add_foreign_key "expense_items", "users"
+  add_foreign_key "ledger_memberships", "ledgers"
+  add_foreign_key "ledger_memberships", "users"
+  add_foreign_key "ledgers", "users", column: "owner_user_id"
 end

@@ -7,8 +7,10 @@ one:
   notes: MyText
   metadata: 
   user: one
+  ledger: one
   expense_category: one
   expense_collection: one
+  status: active
 
 two:
   name: MyString
@@ -17,5 +19,7 @@ two:
   notes: MyText
   metadata: 
   user: two
+  ledger: two
   expense_category: two
   expense_collection: two
+  status: active

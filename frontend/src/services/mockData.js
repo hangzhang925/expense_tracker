@@ -537,16 +537,43 @@ function resetMockState() {
 
 export const mockApi = {
   currency,
-  getCurrentUser: () => readMockSession(),
-  loginWithGoogle: ({ email, name }) => {
-    const sessionUser = writeMockSession({
+  getCurrentUser: () => {
+    const user = readMockSession()
+    return user
+      ? {
+          user,
+          ledgers: [
+            {
+              id: 1,
+              name: 'Demo Ledger',
+              role: 'owner',
+              is_default: true,
+            },
+          ],
+          default_ledger_id: 1,
+        }
+      : { user: null, ledgers: [], default_ledger_id: null }
+  },
+  loginWithGoogle: ({ email, name, identifier }) => {
+    const user = writeMockSession({
       id: 100,
       email: email || 'demo@example.com',
       name: name || 'Demo user',
       avatar_url: '',
-      google_sub: 'mock-google-sub',
+      identifier: identifier || 'mock-google-sub',
     })
-    return sessionUser
+    return {
+      user,
+      ledgers: [
+        {
+          id: 1,
+          name: 'Demo Ledger',
+          role: 'owner',
+          is_default: true,
+        },
+      ],
+      default_ledger_id: 1,
+    }
   },
   logout: () => {
     clearSession()

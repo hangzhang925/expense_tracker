@@ -1,5 +1,7 @@
 module Api
   class ExpenseItemsController < BaseController
+    before_action :require_current_ledger!
+
     def index
       items = scoped_items.includes(:expense_category, receipts_attachments: :blob).order(expense_date: :desc)
       render json: { expense_items: items.map { |item| item_payload(item) } }
@@ -11,7 +13,7 @@ module Api
     end
 
     def create
-      item = scoped_items.new(item_params)
+      item = scoped_items.new(item_params.merge(user: current_user))
       attach_receipts(item)
       item.save!
       render json: { expense_item: item_payload(item) }, status: :created
@@ -27,14 +29,14 @@ module Api
 
     def destroy
       item = scoped_items.find(params[:id])
-      item.destroy!
+      item.soft_delete!
       head :no_content
     end
 
     private
 
     def scoped_items
-      current_user.expense_items
+      current_ledger.expense_items.active
     end
 
     def item_params
@@ -67,6 +69,7 @@ module Api
         notes: item.notes,
         metadata: item.metadata,
         expense_collection_id: item.expense_collection_id,
+        expense_category_id: item.expense_category_id,
         category: {
           id: item.expense_category.id,
           name: item.expense_category.name,

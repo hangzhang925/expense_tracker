@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import IconGlyph from '../components/IconGlyph.vue'
+import LedgerSwitcher from '../components/LedgerSwitcher.vue'
 import { api } from '../services/api'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogStore } from '../stores/catalog'
@@ -89,7 +90,7 @@ function resetForm() {
 }
 
 async function loadExistingRecord() {
-  if (!editingId.value) {
+  if (!editingId.value || !auth.activeLedgerId) {
     resetForm()
     return
   }
@@ -98,7 +99,7 @@ async function loadExistingRecord() {
 
   try {
     if (mode.value === 'collection') {
-      const collections = await api.listCollections()
+      const collections = await api.listCollections(auth.activeLedgerId)
       const record = collections.find((entry) => entry.id === editingId.value)
       if (record) {
         Object.assign(collectionForm, {
@@ -110,7 +111,7 @@ async function loadExistingRecord() {
         })
       }
     } else {
-      const items = await api.listItems()
+      const items = await api.listItems(auth.activeLedgerId)
       const record = items.find((entry) => entry.id === editingId.value)
       if (record) {
         Object.assign(itemForm, {
@@ -170,9 +171,9 @@ async function submit() {
       }
 
       if (isEditing.value) {
-        await api.updateCollection(editingId.value, payload)
+        await api.updateCollection(auth.activeLedgerId, editingId.value, payload)
       } else {
-        await api.createCollection(payload)
+        await api.createCollection(auth.activeLedgerId, payload)
       }
     } else {
       const payload = {
@@ -187,9 +188,9 @@ async function submit() {
       }
 
       if (isEditing.value) {
-        await api.updateItem(editingId.value, payload)
+        await api.updateItem(auth.activeLedgerId, editingId.value, payload)
       } else {
-        await api.createItem(payload)
+        await api.createItem(auth.activeLedgerId, payload)
       }
     }
 
@@ -201,6 +202,25 @@ async function submit() {
   } finally {
     isSaving.value = false
   }
+}
+
+async function handleLedgerChange(ledgerId) {
+  auth.setActiveLedger(ledgerId)
+  catalog.reset()
+  records.reset()
+  await Promise.all([catalog.bootstrap(), records.bootstrap()])
+  resetForm()
+  if (editingId.value) {
+    await loadExistingRecord()
+  }
+}
+
+async function handleSetDefault() {
+  if (!auth.activeLedgerId) {
+    return
+  }
+
+  await auth.setDefaultLedger(auth.activeLedgerId)
 }
 
 watch(
@@ -236,10 +256,19 @@ onMounted(async () => {
       <div class="section-head">
         <div>
           <h2>Editor</h2>
-          <p>Fast entry for items and collections with a minimal mobile form.</p>
+          <p>{{ auth.activeLedger?.name || 'No ledger selected' }}</p>
         </div>
         <span class="status-pill"><span class="status-dot"></span>{{ auth.displayName }}</span>
       </div>
+
+      <LedgerSwitcher
+        v-if="auth.ledgers.length"
+        :ledgers="auth.ledgers"
+        :active-ledger-id="auth.activeLedgerId"
+        :can-set-default="true"
+        @select-ledger="handleLedgerChange"
+        @set-default="handleSetDefault"
+      />
 
       <div class="segmented">
         <button class="segmented__button" :class="{ 'is-active': mode === 'item' }" type="button" @click="changeMode('item')">

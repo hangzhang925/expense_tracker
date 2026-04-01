@@ -1,40 +1,46 @@
 module Api
   class ExpenseCollectionsController < BaseController
+    before_action :require_current_ledger!
+
     def index
-      collections = current_user.expense_collections.includes(:expense_category).order(updated_at: :desc)
+      collections = scoped_collections.includes(:expense_category).order(updated_at: :desc)
       render json: { collections: collections.map { |collection| collection_payload(collection) } }
     end
 
     def show
-      collection = current_user.expense_collections.includes(expense_items: [ :expense_category, :receipts_attachments => :blob ]).find(params[:id])
+      collection = scoped_collections.includes(expense_items: [ :expense_category, :receipts_attachments => :blob ]).find(params[:id])
       render json: {
         collection: collection_payload(collection).merge(
-          expense_items: collection.expense_items.order(expense_date: :desc).map { |item| item_payload(item) }
+          expense_items: collection.expense_items.active.order(expense_date: :desc).map { |item| item_payload(item) }
         )
       }
     end
 
     def create
-      collection = current_user.expense_collections.create!(collection_params)
+      collection = scoped_collections.create!(collection_params.merge(user: current_user))
       render json: { collection: collection_payload(collection) }, status: :created
     end
 
     def update
-      collection = current_user.expense_collections.find(params[:id])
+      collection = scoped_collections.find(params[:id])
       collection.update!(collection_params)
       render json: { collection: collection_payload(collection) }
     end
 
     def destroy
-      collection = current_user.expense_collections.find(params[:id])
-      collection.destroy!
-      head :no_content
+      collection = scoped_collections.find(params[:id])
+      collection.soft_delete!
+      render json: { collection: collection_payload(collection) }
     end
 
     private
 
+    def scoped_collections
+      current_ledger.expense_collections.active
+    end
+
     def collection_params
-      params.require(:expense_collection).permit(:name, :expense_category_id)
+      params.require(:expense_collection).permit(:name, :expense_category_id, :start_date, :end_date, :total)
     end
 
     def collection_payload(collection)
@@ -44,6 +50,7 @@ module Api
         start_date: collection.start_date,
         end_date: collection.end_date,
         total: format_amount(collection.total),
+        expense_category_id: collection.expense_category_id,
         category: category_payload(collection.expense_category)
       }
     end

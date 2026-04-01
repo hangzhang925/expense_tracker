@@ -1,13 +1,17 @@
 # Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
 
 one:
-  email: MyString
-  name: MyString
-  avatar_url: MyString
-  google_sub: MyString
+  email: one@example.com
+  name: User One
+  avatar_url: https://example.com/one.png
+  login_type: google
+  identifier: one-google-id
+  status: active
 
 two:
-  email: MyString
-  name: MyString
-  avatar_url: MyString
-  google_sub: MyString
+  email: two@example.com
+  name: User Two
+  avatar_url: https://example.com/two.png
+  login_type: google
+  identifier: two-google-id
+  status: active

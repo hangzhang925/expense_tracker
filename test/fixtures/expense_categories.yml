@@ -4,8 +4,12 @@ one:
   name: MyString
   icon: MyString
   user: one
+  ledger: one
+  status: active
 
 two:
   name: MyString
   icon: MyString
   user: two
+  ledger: two
+  status: active

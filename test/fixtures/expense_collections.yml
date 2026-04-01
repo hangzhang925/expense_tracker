@@ -6,7 +6,9 @@ one:
   end_date: 2026-03-30
   total: 9.99
   user: one
+  ledger: one
   expense_category: one
+  status: active
 
 two:
   name: MyString
@@ -14,4 +16,6 @@ two:
   end_date: 2026-03-30
   total: 9.99
   user: two
+  ledger: two
   expense_category: two
+  status: active
