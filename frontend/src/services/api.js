@@ -78,6 +78,27 @@ function jsonBody(payload) {
   return JSON.stringify(payload)
 }
 
+function buildProfileBody(payload) {
+  const profile = {
+    name: payload.name,
+  }
+
+  if (payload.avatar instanceof File) {
+    const formData = new FormData()
+
+    Object.entries(profile).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '') {
+        formData.append(`profile[${key}]`, value)
+      }
+    })
+
+    formData.append('profile[avatar]', payload.avatar)
+    return formData
+  }
+
+  return jsonBody({ profile })
+}
+
 function buildExpenseItemBody(payload) {
   const expenseItem = {
     name: payload.name,
@@ -119,6 +140,9 @@ export const api = {
   getCurrentUser() {
     return safeRequest('/auth/me', { method: 'GET' }, 'getCurrentUser', {})
   },
+  updateProfile(payload) {
+    return safeRequest('/auth/profile', { method: 'PATCH', body: buildProfileBody(payload) }, 'updateProfile', payload)
+  },
   async loginWithGoogle(payload) {
     return safeRequest(
       '/auth/google',
@@ -148,6 +172,12 @@ export const api = {
   updateLedger(ledgerId, payload) {
     return safeRequest(`/ledgers/${ledgerId}`, { method: 'PATCH', body: jsonBody({ ledger: payload }) }, 'updateLedger', { ledgerId, ...payload })
   },
+  validateLedgerName(params = {}) {
+    const searchParams = new URLSearchParams()
+    if (params.name) searchParams.set('name', params.name)
+    if (params.exclude_id) searchParams.set('exclude_id', String(params.exclude_id))
+    return safeRequest(`/ledgers/validate_name?${searchParams.toString()}`, { method: 'GET' }, 'validateLedgerName', params)
+  },
   deleteLedger(ledgerId) {
     return safeRequest(`/ledgers/${ledgerId}`, { method: 'DELETE' }, 'deleteLedger', { ledgerId })
   },
@@ -159,6 +189,9 @@ export const api = {
   },
   addLedgerMember(ledgerId, payload) {
     return safeRequest(ledgerPath(ledgerId, '/members'), { method: 'POST', body: jsonBody({ member: payload }) }, 'addLedgerMember', { ledgerId, ...payload })
+  },
+  lookupUserByEmail(email) {
+    return safeRequest(`/users/lookup?email=${encodeURIComponent(email)}`, { method: 'GET' }, 'lookupUserByEmail', { email })
   },
   removeLedgerMember(ledgerId, userId) {
     return safeRequest(ledgerPath(ledgerId, `/members/${userId}`), { method: 'DELETE' }, 'removeLedgerMember', { ledgerId, userId })
@@ -192,6 +225,15 @@ export const api = {
     const response = await safeRequest(ledgerPath(ledgerId, '/expense_collections'), { method: 'GET' }, 'listCollections', { ledgerId })
     return response?.collections || []
   },
+  async getCollection(ledgerId, id) {
+    const response = await safeRequest(
+      ledgerPath(ledgerId, `/expense_collections/${id}`),
+      { method: 'GET' },
+      'getCollection',
+      { ledgerId, id },
+    )
+    return response?.collection
+  },
   async createCollection(ledgerId, payload) {
     const response = await safeRequest(
       ledgerPath(ledgerId, '/expense_collections'),
@@ -216,6 +258,15 @@ export const api = {
   async listItems(ledgerId) {
     const response = await safeRequest(ledgerPath(ledgerId, '/expense_items'), { method: 'GET' }, 'listItems', { ledgerId })
     return response?.expense_items || []
+  },
+  async getItem(ledgerId, id) {
+    const response = await safeRequest(
+      ledgerPath(ledgerId, `/expense_items/${id}`),
+      { method: 'GET' },
+      'getItem',
+      { ledgerId, id },
+    )
+    return response?.expense_item
   },
   async createItem(ledgerId, payload) {
     const response = await safeRequest(
@@ -249,6 +300,7 @@ export const api = {
     if (params.per_page) searchParams.set('per_page', String(params.per_page))
     if (params.sort) searchParams.set('sort', params.sort)
     if (params.search) searchParams.set('search', params.search)
+    if (params.view_mode) searchParams.set('view_mode', params.view_mode)
 
     const query = searchParams.toString()
     return safeRequest(
@@ -256,6 +308,62 @@ export const api = {
       { method: 'GET' },
       'getCombinedList',
       { ledgerId, ...params },
+    )
+  },
+  getAnalyticsSummaryOverview(ledgerId, params = {}) {
+    const searchParams = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '') {
+        searchParams.set(key, String(value))
+      }
+    })
+
+    const query = searchParams.toString()
+    return safeRequest(
+      ledgerPath(ledgerId, `/analytics/summary_overview${query ? `?${query}` : ''}`),
+      { method: 'GET' },
+      'getAnalyticsSummaryOverview',
+      { ledgerId, ...params },
+    )
+  },
+  getAnalyticsSpendingTrend(ledgerId, params = {}) {
+    const searchParams = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '') {
+        searchParams.set(key, String(value))
+      }
+    })
+
+    const query = searchParams.toString()
+    return safeRequest(
+      ledgerPath(ledgerId, `/analytics/spending_trend${query ? `?${query}` : ''}`),
+      { method: 'GET' },
+      'getAnalyticsSpendingTrend',
+      { ledgerId, ...params },
+    )
+  },
+  getAnalyticsCategoryBreakdown(ledgerId, params = {}) {
+    const searchParams = new URLSearchParams()
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '') {
+        searchParams.set(key, String(value))
+      }
+    })
+
+    const query = searchParams.toString()
+    return safeRequest(
+      ledgerPath(ledgerId, `/analytics/category_breakdown${query ? `?${query}` : ''}`),
+      { method: 'GET' },
+      'getAnalyticsCategoryBreakdown',
+      { ledgerId, ...params },
+    )
+  },
+  getAnalyticsFilters(ledgerId) {
+    return safeRequest(
+      ledgerPath(ledgerId, '/analytics/filters'),
+      { method: 'GET' },
+      'getAnalyticsFilters',
+      { ledgerId },
     )
   },
 }

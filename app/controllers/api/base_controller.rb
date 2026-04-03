@@ -8,6 +8,7 @@ module Api
     rescue_from ActionController::ParameterMissing, with: :render_unprocessable_entity
 
     before_action :authenticate_user!
+    before_action :renew_authenticated_session!
 
     private
 
@@ -58,8 +59,42 @@ module Api
         status: ledger.status,
         owner_user_id: ledger.owner_user_id,
         role: membership&.role,
-        is_default: membership&.is_default || false
+        is_default: membership&.is_default || false,
+        members: ledger.all_ledger_memberships.active.includes(:user).order(created_at: :asc).map do |ledger_membership|
+          member_payload(ledger_membership)
+        end
       }
+    end
+
+    def user_payload(user, include_email: false)
+      return nil unless user
+
+      payload = {
+        id: user.id,
+        name: user.name,
+        avatar_url: user.avatar.attached? ? rails_blob_path(user.avatar, only_path: true) : user.avatar_url
+      }
+      payload[:email] = user.email if include_email
+      payload
+    end
+
+    def member_payload(membership)
+      {
+        id: membership.user.id,
+        user_id: membership.user.id,
+        role: membership.role,
+        is_default: membership.is_default,
+        **user_payload(membership.user, include_email: true)
+      }
+    end
+
+    # Renew the session cookie on authenticated API activity so active users
+    # keep their login window sliding forward instead of expiring on a fixed date.
+    def renew_authenticated_session!
+      return if session[:user_id].blank?
+      return if performed?
+
+      request.session_options[:renew] = true
     end
 
     def render_error(message, status, details = nil)

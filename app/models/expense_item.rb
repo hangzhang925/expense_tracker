@@ -16,7 +16,6 @@ class ExpenseItem < ApplicationRecord
   validates :expense_date, presence: true
   validate :category_belongs_to_ledger
   validate :collection_belongs_to_ledger
-  validate :collection_category_matches_item_category
   validate :receipts_are_valid
 
   after_save_commit :recalculate_related_collections_after_save
@@ -39,7 +38,7 @@ class ExpenseItem < ApplicationRecord
 
   def category_belongs_to_ledger
     return if expense_category.blank? || ledger.blank?
-    return if expense_category.ledger_id == ledger_id
+    return if expense_category.global? || expense_category.ledger_id == ledger_id
 
     errors.add(:expense_category, "must belong to the same ledger")
   end
@@ -49,13 +48,6 @@ class ExpenseItem < ApplicationRecord
     return if expense_collection.ledger_id == ledger_id
 
     errors.add(:expense_collection, "must belong to the same ledger")
-  end
-
-  def collection_category_matches_item_category
-    return if expense_collection.blank? || expense_category.blank?
-    return if expense_collection.expense_category_id == expense_category_id
-
-    errors.add(:expense_category, "must match the collection category")
   end
 
   def receipts_are_valid

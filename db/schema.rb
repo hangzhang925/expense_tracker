@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_03_31_224500) do
+ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -42,12 +42,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_03_31_224500) do
   create_table "expense_categories", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "icon", null: false
-    t.integer "ledger_id", null: false
+    t.integer "ledger_id"
     t.string "name", null: false
+    t.string "scope_kind", default: "custom", null: false
     t.string "status", default: "active", null: false
     t.datetime "updated_at", null: false
-    t.integer "user_id", null: false
+    t.integer "user_id"
+    t.index ["ledger_id", "scope_kind", "name"], name: "index_expense_categories_on_ledger_scope_name"
     t.index ["ledger_id"], name: "index_expense_categories_on_ledger_id"
+    t.index ["scope_kind", "name"], name: "index_expense_categories_on_scope_kind_and_name"
     t.index ["user_id", "name"], name: "index_expense_categories_on_user_id_and_name", unique: true
     t.index ["user_id"], name: "index_expense_categories_on_user_id"
   end
@@ -55,7 +58,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_03_31_224500) do
   create_table "expense_collections", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.date "end_date"
-    t.integer "expense_category_id", null: false
+    t.integer "expense_category_id"
     t.integer "ledger_id", null: false
     t.string "name", null: false
     t.date "start_date"

@@ -28,7 +28,9 @@ module Api
     end
 
     def collection_records
-      current_ledger.expense_collections.active.includes(:expense_category).map do |collection|
+      current_ledger.expense_collections.active.includes(:expense_category, expense_items: :expense_category).map do |collection|
+        active_items = collection.expense_items.active.sort_by(&:expense_date).reverse
+        item_count = active_items.length
         {
           record_type: "collection",
           id: collection.id,
@@ -36,7 +38,19 @@ module Api
           amount: format_amount(collection.total),
           date: collection.display_date,
           sort_amount: collection.total.to_d,
-          category: category_payload(collection.expense_category)
+          category: category_payload(collection.expense_category),
+          subtitle: "#{item_count} item#{'s' unless item_count == 1}",
+          expense_items: active_items.map do |item|
+            {
+              id: item.id,
+              name: item.name,
+              amount: format_amount(item.amount),
+              expense_date: item.expense_date,
+              expense_collection_id: collection.id,
+              notes: item.notes,
+              category: category_payload(item.expense_category)
+            }
+          end
         }
       end
     end
@@ -50,7 +64,8 @@ module Api
           amount: format_amount(item.amount),
           date: item.expense_date,
           sort_amount: item.amount.to_d,
-          category: category_payload(item.expense_category)
+          category: category_payload(item.expense_category),
+          notes: item.notes
         }
       end
     end
@@ -83,10 +98,13 @@ module Api
     end
 
     def category_payload(category)
+      return nil unless category
+
       {
         id: category.id,
         name: category.name,
-        icon: category.icon
+        icon: category.icon,
+        scope_kind: category.scope_kind
       }
     end
 

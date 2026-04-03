@@ -3,12 +3,12 @@ module Api
     before_action :require_current_ledger!
 
     def index
-      items = scoped_items.includes(:expense_category, receipts_attachments: :blob).order(expense_date: :desc)
+      items = scoped_items.includes(:user, :expense_category, :expense_collection, receipts_attachments: :blob).order(expense_date: :desc)
       render json: { expense_items: items.map { |item| item_payload(item) } }
     end
 
     def show
-      item = scoped_items.includes(:expense_category, receipts_attachments: :blob).find(params[:id])
+      item = scoped_items.includes(:user, :expense_category, :expense_collection, receipts_attachments: :blob).find(params[:id])
       render json: { expense_item: item_payload(item) }
     end
 
@@ -70,11 +70,17 @@ module Api
         metadata: item.metadata,
         expense_collection_id: item.expense_collection_id,
         expense_category_id: item.expense_category_id,
+        collection: item.expense_collection ? {
+          id: item.expense_collection.id,
+          name: item.expense_collection.name
+        } : nil,
         category: {
           id: item.expense_category.id,
           name: item.expense_category.name,
-          icon: item.expense_category.icon
+          icon: item.expense_category.icon,
+          scope_kind: item.expense_category.scope_kind
         },
+        user: user_payload(item.user),
         receipt_urls: item.receipt_urls
       }
     end

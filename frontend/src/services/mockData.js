@@ -26,12 +26,20 @@ function buildSeed() {
 
   return {
     sessionUser: null,
+    ledgers: [
+      {
+        id: 1,
+        name: 'Demo Ledger',
+        role: 'owner',
+        is_default: true,
+      },
+    ],
     categories: [
-      { id: 1, name: 'Food', icon: 'utensils', user_id: 1 },
-      { id: 2, name: 'Transport', icon: 'car', user_id: 1 },
-      { id: 3, name: 'Travel', icon: 'plane', user_id: 1 },
-      { id: 4, name: 'Bills', icon: 'bolt', user_id: 1 },
-      { id: 5, name: 'Health', icon: 'heart', user_id: 1 },
+      { id: 1, name: 'Food', icon: 'utensils', user_id: 1, ledger_id: 1 },
+      { id: 2, name: 'Transport', icon: 'car', user_id: 1, ledger_id: 1 },
+      { id: 3, name: 'Travel', icon: 'plane', user_id: 1, ledger_id: 1 },
+      { id: 4, name: 'Bills', icon: 'bolt', user_id: 1, ledger_id: 1 },
+      { id: 5, name: 'Health', icon: 'heart', user_id: 1, ledger_id: 1 },
     ],
     collections: [
       {
@@ -42,6 +50,7 @@ function buildSeed() {
         end_date: formatDate(-3),
         total: 0,
         user_id: 1,
+        ledger_id: 1,
       },
       {
         id: 2,
@@ -51,6 +60,7 @@ function buildSeed() {
         end_date: formatDate(-9),
         total: 0,
         user_id: 1,
+        ledger_id: 1,
       },
     ],
     items: [
@@ -64,6 +74,7 @@ function buildSeed() {
         expense_category_id: 3,
         expense_collection_id: 1,
         user_id: 1,
+        ledger_id: 1,
         receipt_url: '',
       },
       {
@@ -76,6 +87,7 @@ function buildSeed() {
         expense_category_id: 2,
         expense_collection_id: 1,
         user_id: 1,
+        ledger_id: 1,
         receipt_url: '',
       },
       {
@@ -88,6 +100,7 @@ function buildSeed() {
         expense_category_id: 1,
         expense_collection_id: null,
         user_id: 1,
+        ledger_id: 1,
         receipt_url: '',
       },
       {
@@ -100,6 +113,7 @@ function buildSeed() {
         expense_category_id: 4,
         expense_collection_id: null,
         user_id: 1,
+        ledger_id: 1,
         receipt_url: '',
       },
       {
@@ -112,6 +126,7 @@ function buildSeed() {
         expense_category_id: 1,
         expense_collection_id: 2,
         user_id: 1,
+        ledger_id: 1,
         receipt_url: '',
       },
       {
@@ -124,11 +139,13 @@ function buildSeed() {
         expense_category_id: 5,
         expense_collection_id: null,
         user_id: 1,
+        ledger_id: 1,
         receipt_url: '',
       },
     ],
     counters: {
       user: 1,
+      ledger: 1,
       category: 5,
       collection: 2,
       item: 6,
@@ -188,6 +205,7 @@ function normalizeCollection(collection) {
   return {
     ...deepClone(collection),
     total: money(collection.total),
+    user: currentSessionUser(),
     items_count: items.length,
     category: category
       ? {
@@ -206,6 +224,7 @@ function normalizeItem(item) {
   return {
     ...deepClone(item),
     amount: money(item.amount),
+    user: currentSessionUser(),
     category: category
       ? {
           id: category.id,
@@ -239,12 +258,122 @@ function listCategories() {
   return deepClone(state.categories)
 }
 
+function listLedgers() {
+  const members = listLedgerMembers()
+  return state.ledgers.map((ledger) => ({
+    ...deepClone(ledger),
+    members,
+  }))
+}
+
+function createLedger(payload) {
+  const ledger = {
+    id: nextId('ledger'),
+    name: payload.name.trim(),
+    role: 'owner',
+    is_default: state.ledgers.length === 0,
+  }
+
+  if (ledger.is_default) {
+    state.ledgers.forEach((entry) => { entry.is_default = false })
+  }
+
+  state.ledgers.unshift(ledger)
+  return { ledger: deepClone(ledger) }
+}
+
+function setDefaultLedger({ ledgerId }) {
+  state.ledgers = state.ledgers.map((ledger) => ({
+    ...ledger,
+    is_default: ledger.id === Number(ledgerId),
+  }))
+
+  const ledger = state.ledgers.find((entry) => entry.id === Number(ledgerId))
+  return {
+    ledger: deepClone(ledger),
+    default_ledger_id: ledger?.id || null,
+  }
+}
+
+function listLedgerMembers() {
+  return [
+    {
+      id: 100,
+      name: state.sessionUser?.name || 'Demo user',
+      email: state.sessionUser?.email || 'demo@example.com',
+      avatar_url: state.sessionUser?.avatar_url || '',
+      role: 'owner',
+    },
+  ]
+}
+
+function addLedgerMember(payload) {
+  return {
+    member: {
+      id: 999,
+      user_id: 999,
+      email: payload.email,
+      name: payload.email?.split('@')[0] || 'Invited user',
+      avatar_url: '',
+      role: 'member',
+      is_default: false,
+    },
+  }
+}
+
+function updateProfile(payload) {
+  const current = readMockSession() || {
+    id: 100,
+    email: 'demo@example.com',
+    name: 'Demo user',
+    avatar_url: '',
+    identifier: 'mock-google-sub',
+  }
+
+  const user = writeMockSession({
+    ...current,
+    name: payload.name || current.name,
+  })
+
+  return {
+    user,
+    ledgers: listLedgers(),
+    default_ledger_id: state.ledgers.find((ledger) => ledger.is_default)?.id || null,
+  }
+}
+
+function validateLedgerName({ name, exclude_id }) {
+  const normalized = String(name || '').trim().toLowerCase()
+  const clash = state.ledgers.find((ledger) => ledger.id !== Number(exclude_id || 0) && ledger.name.trim().toLowerCase() === normalized)
+  return {
+    available: Boolean(normalized) && !clash,
+    message: !normalized ? 'Required' : clash ? 'Already used' : 'Available',
+  }
+}
+
+function lookupUserByEmail({ email }) {
+  const normalized = String(email || '').trim().toLowerCase()
+  if (!normalized || normalized === 'missing@example.com') {
+    throw new Error('User not found')
+  }
+
+  return {
+    user: {
+      id: 501,
+      email: normalized,
+      name: normalized.split('@')[0],
+      avatar_url: '',
+    },
+  }
+}
+
 function createCategory(payload) {
   const category = {
     id: nextId('category'),
     name: payload.name.trim(),
     icon: payload.icon?.trim() || 'tag',
     user_id: 1,
+    ledger_id: 1,
   }
 
   state.categories.unshift(category)
@@ -281,6 +410,7 @@ function createCollection(payload) {
     end_date: payload.end_date || payload.start_date || todayIso,
     total: Number(payload.total || 0),
     user_id: 1,
+    ledger_id: 1,
   }
 
   state.collections.unshift(collection)
@@ -331,6 +461,7 @@ function createItem(payload) {
     expense_category_id: Number(payload.expense_category_id),
     expense_collection_id: payload.expense_collection_id ? Number(payload.expense_collection_id) : null,
     user_id: 1,
+    ledger_id: 1,
     receipt_url: payload.receipt_url || '',
   }
 
@@ -415,6 +546,121 @@ function buildSummary(month) {
     currency,
     total: money(total),
     categories,
+  }
+}
+
+function buildPeriod(params = {}) {
+  const type = params.period_type || 'month'
+  const anchorMonth = params.anchor_month || monthKey(today)
+
+  if (type === 'week') {
+    return {
+      type,
+      label: 'This week',
+      start_date: formatDate(-6),
+      end_date: todayIso,
+      is_current: true,
+    }
+  }
+
+  if (type === 'ytd') {
+    return {
+      type,
+      label: 'Year to date',
+      start_date: `${today.getFullYear()}-01-01`,
+      end_date: todayIso,
+      is_current: true,
+    }
+  }
+
+  return {
+    type,
+    label: new Date(`${anchorMonth}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+    start_date: `${anchorMonth}-01`,
+    end_date: new Date(new Date(`${anchorMonth}-01T00:00:00`).getFullYear(), new Date(`${anchorMonth}-01T00:00:00`).getMonth() + 1, 0).toISOString().slice(0, 10),
+    is_current: anchorMonth === monthKey(today),
+  }
+}
+
+function buildSummaryOverview(params = {}) {
+  const period = buildPeriod(params)
+  const summary = buildSummary(params.anchor_month || monthKey(today))
+
+  return {
+    period,
+    totals: {
+      expense: summary.total,
+      items_count: state.items.length,
+      groups_count: state.collections.length,
+    },
+  }
+}
+
+function buildSpendingTrend(params = {}) {
+  const monthsWindow = Number(params.months || 6)
+  const anchorMonth = params.anchor_month || monthKey(today)
+  const anchor = new Date(`${anchorMonth}-01T00:00:00`)
+  const points = []
+
+  for (let index = monthsWindow - 1; index >= 0; index -= 1) {
+    const date = new Date(anchor)
+    date.setMonth(date.getMonth() - index)
+    const month = date.toISOString().slice(0, 7)
+    const total = buildSummary(month).total
+    points.push({ month, total })
+  }
+
+  const series = [
+    {
+      key: 'current',
+      label: 'Current range',
+      points,
+    },
+  ]
+
+  if (params.compare === 'last_month' || params.compare === 'last_3_months') {
+    const offset = params.compare === 'last_month' ? 1 : 3
+    const comparePoints = []
+    for (let index = monthsWindow - 1; index >= 0; index -= 1) {
+      const date = new Date(anchor)
+      date.setMonth(date.getMonth() - index - offset)
+      const month = date.toISOString().slice(0, 7)
+      const total = buildSummary(month).total
+      comparePoints.push({ month, total })
+    }
+
+    series.push({
+      key: 'compare',
+      label: params.compare === 'last_month' ? 'Previous month window' : 'Previous 3-month window',
+      points: comparePoints,
+    })
+  }
+
+  return {
+    granularity: 'month',
+    range: {
+      start_month: points[0]?.month,
+      end_month: points.at(-1)?.month,
+    },
+    series,
+  }
+}
+
+function buildAnalyticsFilters() {
+  return {
+    categories: [
+      { id: null, name: 'All categories', icon: null },
+      ...state.categories.map((category) => ({ id: category.id, name: category.name, icon: category.icon })),
+    ],
+    compare_options: [
+      { value: 'none', label: 'No comparison' },
+      { value: 'last_month', label: 'Compare with last month' },
+      { value: 'last_3_months', label: 'Compare with last 3 months' },
+    ],
+    trend_windows: [
+      { value: 6, label: 'Last 6 months' },
+      { value: 12, label: 'Last 12 months' },
+    ],
   }
 }
 
@@ -542,15 +788,8 @@ export const mockApi = {
     return user
       ? {
           user,
-          ledgers: [
-            {
-              id: 1,
-              name: 'Demo Ledger',
-              role: 'owner',
-              is_default: true,
-            },
-          ],
-          default_ledger_id: 1,
+          ledgers: listLedgers(),
+          default_ledger_id: state.ledgers.find((ledger) => ledger.is_default)?.id || null,
         }
       : { user: null, ledgers: [], default_ledger_id: null }
   },
@@ -564,15 +803,8 @@ export const mockApi = {
     })
     return {
       user,
-      ledgers: [
-        {
-          id: 1,
-          name: 'Demo Ledger',
-          role: 'owner',
-          is_default: true,
-        },
-      ],
-      default_ledger_id: 1,
+      ledgers: listLedgers(),
+      default_ledger_id: state.ledgers.find((ledger) => ledger.is_default)?.id || null,
     }
   },
   logout: () => {
@@ -583,6 +815,14 @@ export const mockApi = {
     return null
   },
   listCategories,
+  listLedgers,
+  createLedger,
+  validateLedgerName,
+  setDefaultLedger,
+  listLedgerMembers,
+  addLedgerMember,
+  lookupUserByEmail,
+  updateProfile,
   createCategory,
   updateCategory,
   deleteCategory,
@@ -595,6 +835,10 @@ export const mockApi = {
   updateItem,
   deleteItem,
   getMonthlySummary: ({ month }) => buildSummary(month),
+  getAnalyticsSummaryOverview: (params = {}) => buildSummaryOverview(params),
+  getAnalyticsSpendingTrend: (params = {}) => buildSpendingTrend(params),
+  getAnalyticsCategoryBreakdown: (params = {}) => buildSummary(params.anchor_month || monthKey(today)),
+  getAnalyticsFilters: () => buildAnalyticsFilters(),
   getCombinedList: (params = {}) =>
     buildCombinedList({
       search: params.search || '',
