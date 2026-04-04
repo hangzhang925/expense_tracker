@@ -21,6 +21,24 @@ module Api
       render json: { ledger: ledger_payload(ledger, membership:) }, status: :created
     end
 
+    def validate_name
+      name = params[:name].to_s.strip
+      exclude_id = params[:exclude_id].presence
+
+      if name.blank?
+        return render json: { available: false, message: "Required" }
+      end
+
+      scope = current_user.owned_ledgers.active.where(name:)
+      scope = scope.where.not(id: exclude_id) if exclude_id
+      available = !scope.exists?
+
+      render json: {
+        available:,
+        message: available ? "Available" : "Already used"
+      }
+    end
+
     def update
       current_ledger.update!(ledger_params)
       render json: { ledger: ledger_payload(current_ledger, membership: current_membership.reload) }

@@ -5,7 +5,7 @@ class ExpenseItemTest < ActiveSupport::TestCase
     user = create_user_with_ledger(email: "owner@example.com", name: "Owner", identifier: "owner-sub")
     ledger = user.default_ledger
     category = user.expense_categories.create!(name: "Travel", icon: "plane", ledger:)
-    collection = user.expense_collections.create!(name: "Tokyo Trip", expense_category: category, ledger:)
+    collection = user.expense_collections.create!(name: "Tokyo Trip", ledger:)
 
     first_item = user.expense_items.create!(
       name: "Flight",
@@ -50,23 +50,19 @@ class ExpenseItemTest < ActiveSupport::TestCase
     assert_nil collection.end_date
   end
 
-  test "rejects item when collection category does not match" do
+  test "accepts global categories on a ledger expense" do
     user = create_user_with_ledger(email: "owner2@example.com", name: "Owner 2", identifier: "owner-sub-2")
     ledger = user.default_ledger
-    food = user.expense_categories.create!(name: "Food", icon: "utensils", ledger:)
-    travel = user.expense_categories.create!(name: "Travel", icon: "plane", ledger:)
-    collection = user.expense_collections.create!(name: "Trip", expense_category: travel, ledger:)
+    global = ExpenseCategory.create!(name: "餐饮-测试", icon: "🍜", scope_kind: ExpenseCategory::SCOPE_GLOBAL, status: "active")
 
     item = user.expense_items.new(
       name: "Lunch",
       amount: 25,
       expense_date: Date.new(2026, 3, 1),
       ledger:,
-      expense_category: food,
-      expense_collection: collection
+      expense_category: global
     )
 
-    assert_not item.valid?
-    assert_includes item.errors[:expense_category], "must match the collection category"
+    assert item.valid?
   end
 end

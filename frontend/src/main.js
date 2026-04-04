@@ -29,12 +29,11 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return {
       name: 'login',
-      query: to.fullPath === '/login' ? undefined : { redirect: to.fullPath },
     }
   }
 
   if (to.name === 'login' && auth.isAuthenticated) {
-    return { name: 'summary' }
+    return { name: 'expense' }
   }
 
   return true

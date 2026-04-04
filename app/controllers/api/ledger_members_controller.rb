@@ -5,7 +5,7 @@ module Api
 
     def index
       members = current_ledger.all_ledger_memberships.active.includes(:user).order(created_at: :asc)
-      render json: { members: members.map { |membership| membership_payload(membership) } }
+      render json: { members: members.map { |membership| member_payload(membership) } }
     end
 
     def create
@@ -16,7 +16,7 @@ module Api
       membership.is_default = false if membership.new_record?
       membership.save!
 
-      render json: { member: membership_payload(membership) }, status: :created
+      render json: { member: member_payload(membership) }, status: :created
     end
 
     def destroy
@@ -32,22 +32,17 @@ module Api
     private
 
     def find_target_user!
-      if params[:user_id].present?
-        User.active.find(params[:user_id])
+      if member_params[:user_id].present?
+        User.active.find(member_params[:user_id])
       else
-        User.active.find_by!(email: params.require(:email).to_s.strip.downcase)
+        User.active.find_by!(email: member_params.fetch(:email).to_s.strip.downcase) ||
+          raise(ActiveRecord::RecordNotFound, "User with that email was not found")
       end
     end
 
-    def membership_payload(membership)
-      {
-        id: membership.user.id,
-        user_id: membership.user.id,
-        email: membership.user.email,
-        name: membership.user.name,
-        role: membership.role,
-        is_default: membership.is_default
-      }
+    def member_params
+      source = params[:member].present? ? params.require(:member) : params
+      source.permit(:user_id, :email)
     end
   end
 end

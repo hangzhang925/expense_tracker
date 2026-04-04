@@ -4,9 +4,9 @@ import { RouterLink } from 'vue-router'
 import IconGlyph from './IconGlyph.vue'
 
 const items = [
-  { name: 'summary', label: 'Summary', icon: 'dashboard' },
-  { name: 'combined', label: 'List', icon: 'list' },
-  { name: 'editor', label: 'Editor', icon: 'editor' },
+  { name: 'expense', label: 'Expense', icon: 'ledger' },
+  { name: 'summary', label: 'Summary', icon: 'summary' },
+  { name: 'ai', label: 'AI', icon: 'sparkCircle' },
 ]
 </script>
 
@@ -19,7 +19,7 @@ const items = [
       class="bottom-nav__link"
     >
       <IconGlyph :name="item.icon" :size="18" />
-      <span>{{ item.label }}</span>
+      <span class="bottom-nav__label">{{ item.label }}</span>
     </RouterLink>
   </nav>
 </template>

@@ -3,7 +3,7 @@ class ExpenseCollection < ApplicationRecord
 
   belongs_to :user
   belongs_to :ledger
-  belongs_to :expense_category
+  belongs_to :expense_category, optional: true
 
   has_many :expense_items, -> { active }, dependent: :nullify
 
@@ -28,7 +28,7 @@ class ExpenseCollection < ApplicationRecord
 
   def category_belongs_to_ledger
     return if expense_category.blank? || ledger.blank?
-    return if expense_category.ledger_id == ledger_id
+    return if expense_category.global? || expense_category.ledger_id == ledger_id
 
     errors.add(:expense_category, "must belong to the same ledger")
   end

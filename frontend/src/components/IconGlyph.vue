@@ -17,6 +17,10 @@ const glyphs = {
     viewBox: '0 0 24 24',
     paths: ['M4 4h7v7H4z', 'M13 4h7v4h-7z', 'M13 10h7v10h-7z', 'M4 13h7v7H4z'],
   },
+  ledger: {
+    viewBox: '0 0 24 24',
+    paths: ['M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a3 3 0 0 0-3 3V7a3 3 0 0 1 3-3z', 'M9 8h7', 'M9 12h7', 'M9 16h5'],
+  },
   list: {
     viewBox: '0 0 24 24',
     paths: ['M8 6h12', 'M8 12h12', 'M8 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
@@ -68,6 +72,42 @@ const glyphs = {
   chevronRight: {
     viewBox: '0 0 24 24',
     paths: ['M10 6l6 6-6 6'],
+  },
+  chevronDown: {
+    viewBox: '0 0 24 24',
+    paths: ['M6 9l6 6 6-6'],
+  },
+  back: {
+    viewBox: '0 0 24 24',
+    paths: ['M15 6l-6 6 6 6', 'M10 12h9'],
+  },
+  user: {
+    viewBox: '0 0 24 24',
+    paths: ['M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 20a8 8 0 0 1 16 0'],
+  },
+  settings: {
+    viewBox: '0 0 24 24',
+    paths: ['M12 3v2.2', 'M12 18.8V21', 'M4.9 4.9l1.5 1.5', 'M17.6 17.6l1.5 1.5', 'M3 12h2.2', 'M18.8 12H21', 'M4.9 19.1l1.5-1.5', 'M17.6 6.4l1.5-1.5', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z'],
+  },
+  ellipsis: {
+    viewBox: '0 0 24 24',
+    paths: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  },
+  filter: {
+    viewBox: '0 0 24 24',
+    paths: ['M4 6h16', 'M7 12h10', 'M10 18h4'],
+  },
+  sparkCircle: {
+    viewBox: '0 0 24 24',
+    paths: ['M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6z', 'M12 22a10 10 0 1 1 10-10'],
+  },
+  sort: {
+    viewBox: '0 0 24 24',
+    paths: ['M7 6h10', 'M7 12h7', 'M7 18h4', 'M17 5v14', 'M14 16l3 3 3-3'],
+  },
+  stack: {
+    viewBox: '0 0 24 24',
+    paths: ['M7 7h10', 'M5 12h14', 'M9 17h6', 'M15 5v4', 'M15 13v6'],
   },
 }
 

@@ -1,23 +1,22 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
-import IconGlyph from '../components/IconGlyph.vue'
 import { decodeGoogleIdToken, renderGoogleSignInButton } from '../services/googleAuth'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
-const route = useRoute()
 const googleButton = ref(null)
 const googleSdkReady = ref(false)
 const googleSdkError = ref('')
+const isDevLoginEnabled = import.meta.env.VITE_ENABLE_DEV_LOGIN === 'true'
+const DEV_DEMO_ACCOUNT = {
+  email: 'dev-local@example.com',
+  name: 'Dev Local',
+}
 
-const loginHint = computed(() => {
-  if (auth.status === 'loading') {
-    return 'Waiting for Google to finish authentication...'
-  }
-
+const loginError = computed(() => {
   if (googleSdkError.value) {
     return googleSdkError.value
   }
@@ -26,12 +25,11 @@ const loginHint = computed(() => {
     return auth.error
   }
 
-  return 'Use the Google account you already authorized for this app.'
+  return ''
 })
 
 function redirectToWorkspace() {
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
-  router.push(redirect)
+  router.push({ name: 'expense' })
 }
 
 async function handleGoogleCredential(response) {
@@ -68,45 +66,49 @@ async function setupGoogleButton() {
   }
 }
 
+async function handleDevLogin() {
+  try {
+    await auth.loginDemo(DEV_DEMO_ACCOUNT)
+    redirectToWorkspace()
+  } catch (error) {
+    auth.error = error instanceof Error ? error.message : 'Demo sign-in failed'
+  }
+}
+
 onMounted(async () => {
   await nextTick()
   await setupGoogleButton()
 })
-
-watch(
-  () => route.fullPath,
-  async () => {
-    await nextTick()
-    await setupGoogleButton()
-  },
-)
 </script>
 
 <template>
-  <main class="auth-layout auth-layout--minimal">
-    <section class="surface private-login-card">
-      <div class="login-brand login-brand--centered">
-        <div class="login-brand__mark">
-          <IconGlyph name="receipt" :size="22" />
-        </div>
-        <div>
-          <h1 class="login-brand__title">Expense Tracker</h1>
-          <p class="login-brand__subtitle">Private expense dashboard</p>
-        </div>
-      </div>
+  <main class="auth-layout auth-layout--logo">
+    <section class="surface private-login-card private-login-card--logo">
+      <img class="private-login-card__logo" src="/wallet-logo.png" alt="Wallet logo" />
 
-      <div class="private-login-card__button-wrap">
+      <div class="private-login-card__button-wrap private-login-card__button-wrap--logo">
         <div v-if="!googleSdkReady" class="private-login-card__button private-login-card__button--placeholder">
-          <IconGlyph name="google" :size="18" />
-          <span>{{ auth.status === 'loading' ? 'Signing in...' : 'Loading Google Sign-In...' }}</span>
+          <span>{{ auth.status === 'loading' ? 'Signing in...' : 'Loading Google login...' }}</span>
         </div>
 
         <div ref="googleButton" class="private-login-card__google-button" :class="{ 'is-hidden': !googleSdkReady }" />
+
+        <button
+          v-if="isDevLoginEnabled"
+          type="button"
+          class="private-login-card__dev-button"
+          :disabled="auth.status === 'loading'"
+          @click="handleDevLogin"
+        >
+          Continue with local dev account
+        </button>
       </div>
 
-      <p class="auth-note" :class="{ 'auth-note--error': Boolean(googleSdkError || (auth.error && auth.error !== 'Authentication required')) }">
-        {{ loginHint }}
+      <p v-if="isDevLoginEnabled" class="private-login-card__dev-note">
+        Uses the isolated <code>dev-local@example.com</code> account so local testing stays separate from real user data.
       </p>
+
+      <p v-if="loginError" class="auth-note auth-note--error">{{ loginError }}</p>
     </section>
   </main>
 </template>

@@ -7,7 +7,11 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: [ "icon.svg" ],
+      manifestFilename: "manifest-20260402b.webmanifest",
+      includeAssets: [ "icon.svg", "pwa-icon.svg", "wallet-apple-touch-icon.png", "wallet-icon-192.png", "wallet-icon-512.png" ],
+      devOptions: {
+        enabled: true
+      },
       manifest: {
         name: "Expense Tracker",
         short_name: "Expenses",
@@ -18,9 +22,19 @@ export default defineConfig({
         start_url: "/",
         icons: [
           {
-            src: "/icon.svg",
+            src: "wallet-icon-192.png",
+            sizes: "192x192",
+            type: "image/png"
+          },
+          {
+            src: "wallet-icon-512.png",
             sizes: "512x512",
-            type: "image/svg+xml",
+            type: "image/png"
+          },
+          {
+            src: "wallet-icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
             purpose: "any maskable"
           }
         ]
@@ -42,6 +56,7 @@ export default defineConfig({
       "/expense_items": "http://127.0.0.1:3000",
       "/expense_collections": "http://127.0.0.1:3000",
       "/expense_categories": "http://127.0.0.1:3000",
+      "/users": "http://127.0.0.1:3000",
       "/rails": "http://127.0.0.1:3000"
     }
   }

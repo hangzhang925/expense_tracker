@@ -6,7 +6,7 @@ class SummaryAndExpensesTest < ActionDispatch::IntegrationTest
     @ledger = @user.default_ledger
     @food = @user.expense_categories.create!(name: "Food", icon: "utensils", ledger: @ledger)
     @travel = @user.expense_categories.create!(name: "Travel", icon: "plane", ledger: @ledger)
-    @collection = @user.expense_collections.create!(name: "Tokyo Trip", expense_category: @travel, ledger: @ledger)
+    @collection = @user.expense_collections.create!(name: "Tokyo Trip", ledger: @ledger)
 
     @user.expense_items.create!(
       name: "Flight",
@@ -52,5 +52,27 @@ class SummaryAndExpensesTest < ActionDispatch::IntegrationTest
     assert_equal 1, response.parsed_body["items"].length
     assert_equal "collection", response.parsed_body["items"].first["record_type"]
     assert_equal "Tokyo Trip", response.parsed_body["items"].first["title"]
+  end
+
+  test "returns analytics summary overview for a selected month" do
+    get "/ledgers/#{@ledger.id}/analytics/summary_overview", params: { period_type: "month", anchor_month: "2026-03" }
+
+    assert_response :success
+    assert_equal "March 2026", response.parsed_body.dig("period", "label")
+    assert_equal "365.25", response.parsed_body.dig("totals", "expense")
+  end
+
+  test "returns analytics spending trend and category breakdown" do
+    get "/ledgers/#{@ledger.id}/analytics/spending_trend", params: { anchor_month: "2026-03", months: 6, compare: "last_month" }
+
+    assert_response :success
+    assert_equal "month", response.parsed_body["granularity"]
+    assert_equal 2, response.parsed_body["series"].length
+
+    get "/ledgers/#{@ledger.id}/analytics/category_breakdown", params: { period_type: "month", anchor_month: "2026-03" }
+
+    assert_response :success
+    assert_equal "365.25", response.parsed_body["total"]
+    assert_equal 2, response.parsed_body["categories"].length
   end
 end

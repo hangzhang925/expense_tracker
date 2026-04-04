@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 
 import { api } from '../services/api'
 
+const DISPLAY_NAME_KEY = 'expense_tracker_display_name'
+
 function getStoredActiveLedgerId() {
   if (typeof window === 'undefined') {
     return null
@@ -22,6 +24,48 @@ function setStoredActiveLedgerId(ledgerId) {
   }
 }
 
+function getStoredDisplayName() {
+  if (typeof window === 'undefined') {
+    return ''
+  }
+
+  return window.localStorage.getItem(DISPLAY_NAME_KEY) || ''
+}
+
+function setStoredDisplayName(value) {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  if (value) {
+    window.localStorage.setItem(DISPLAY_NAME_KEY, value)
+  } else {
+    window.localStorage.removeItem(DISPLAY_NAME_KEY)
+  }
+}
+
+function shortenDisplayLabel(value = '') {
+  const normalized = String(value || '').trim()
+  if (!normalized) {
+    return 'U'
+  }
+
+  if (/[\u3400-\u9fff]/.test(normalized)) {
+    return normalized.charAt(0)
+  }
+
+  const parts = normalized.split(/\s+/).filter(Boolean)
+  if (parts.length > 1) {
+    return parts
+      .slice(0, 2)
+      .map((part) => part.charAt(0))
+      .join('')
+      .toUpperCase()
+  }
+
+  return normalized.slice(0, 2).toUpperCase()
+}
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null,
@@ -30,16 +74,22 @@ export const useAuthStore = defineStore('auth', {
     status: 'idle',
     error: null,
     hasBootstrapped: false,
+    profileDisplayName: getStoredDisplayName(),
   }),
   getters: {
     isAuthenticated: (state) => Boolean(state.user),
-    displayName: (state) => state.user?.name || state.user?.email || 'Guest',
+    displayName: (state) => state.profileDisplayName || state.user?.name || state.user?.email || 'Guest',
+    shortDisplayName() {
+      return shortenDisplayLabel(this.displayName)
+    },
     activeLedger: (state) => state.ledgers.find((ledger) => ledger.id === state.activeLedgerId) || null,
   },
   actions: {
     applySessionPayload(payload) {
       this.user = payload?.user || null
       this.ledgers = payload?.ledgers || []
+      this.profileDisplayName = payload?.user?.name || ''
+      setStoredDisplayName(this.profileDisplayName)
 
       const storedLedgerId = Number(getStoredActiveLedgerId() || 0) || null
       const defaultLedgerId = payload?.default_ledger_id || null
@@ -78,6 +128,11 @@ export const useAuthStore = defineStore('auth', {
       const payload = await api.getCurrentUser()
       this.applySessionPayload(payload)
       return payload
+    },
+    async updateProfile(payload) {
+      const response = await api.updateProfile(payload)
+      this.applySessionPayload(response)
+      return this.user
     },
     async loginWithGoogle({ idToken, identifier, email, name, avatarUrl }) {
       this.status = 'loading'
@@ -118,6 +173,14 @@ export const useAuthStore = defineStore('auth', {
       }
       return this.activeLedger
     },
+    async updateLedger(ledgerId, payload) {
+      const response = await api.updateLedger(ledgerId, payload)
+      await this.refreshSession()
+      if (response?.ledger?.id && response.ledger.id === this.activeLedgerId) {
+        this.setActiveLedger(response.ledger.id)
+      }
+      return response?.ledger || null
+    },
     async setDefaultLedger(ledgerId) {
       await api.setDefaultLedger(ledgerId)
       await this.refreshSession()
@@ -132,6 +195,8 @@ export const useAuthStore = defineStore('auth', {
         this.user = null
         this.ledgers = []
         this.activeLedgerId = null
+        this.profileDisplayName = ''
+        setStoredDisplayName('')
         setStoredActiveLedgerId(null)
         this.status = 'ready'
       }
