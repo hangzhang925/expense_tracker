@@ -1,1 +1,0 @@
-{"name":"Expense Tracker","short_name":"Expenses","description":"Mobile-first expense tracker for fast capture and monthly summaries.","start_url":"/","display":"standalone","background_color":"#f4ecde","theme_color":"#cf5f38","lang":"en","scope":"/","icons":[{"src":"/icon.svg","sizes":"512x512","type":"image/svg+xml","purpose":"any maskable"}]}

@@ -15,10 +15,10 @@
 - `config/` (25 files): Rails routes, environments, initializers, and deploy/runtime config.
 - `db/` (20 files): Schema, migrations, and seeds.
 - `docs/` (7 files): Product/design notes and the generated architecture index.
-- `frontend/` (64 files): Vue/Vite single-page app, router, stores, services, and UI components.
+- `frontend/` (68 files): Vue/Vite single-page app, router, stores, services, and UI components.
 - `lib/` (2 files): Rake tasks and shared Ruby support code.
 - `public/` (8 files): Static assets and fallback error pages.
-- `test/` (22 files): Rails model and integration tests.
+- `test/` (24 files): Rails model and integration tests.
 
 ## Backend Modules
 
@@ -60,6 +60,7 @@
 - `get "ledgers/:ledger_id/analytics/filters", to: "analytics#filters"`
 - `get "users/lookup", to: "users#lookup"`
 - `root "home#index"`
+- `get "*path", to: "home#index", constraints: ->(request) { request.format.html? }`
 
 #### API Controllers
 
@@ -120,6 +121,7 @@
 - `frontend/src/components/AppSelect.vue`
 - `frontend/src/components/AppShell.vue`
 - `frontend/src/components/AvatarBadge.vue`
+- `frontend/src/components/AvatarCropDialog.vue`
 - `frontend/src/components/BottomNav.vue`
 - `frontend/src/components/CategoryPieChart.vue`
 - `frontend/src/components/DonutChart.vue`
