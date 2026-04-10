@@ -36,10 +36,11 @@ const detailRows = computed(() => {
     ]
   }
 
-  return [
-    { label: 'Expense', value: formatCurrency(record.value.amount || 0) },
-    { label: 'Date', value: formatShortDate(record.value.expense_date) },
-    { label: 'Category', value: record.value.category?.name || 'Uncategorized' },
+    return [
+      { label: 'Expense', value: formatCurrency(record.value.amount || 0) },
+      { label: 'Merchant', value: record.value.merchant || 'Not set' },
+      { label: 'Date', value: formatShortDate(record.value.expense_date) },
+      { label: 'Category', value: record.value.category?.name || 'Uncategorized' },
     { label: 'Collection', value: record.value.collection?.name || 'No collection' },
   ]
 })
@@ -98,64 +99,66 @@ watch([() => auth.activeLedgerId, () => route.params.recordType, () => route.par
       <p>{{ error }}</p>
     </section>
 
-    <section v-else-if="record" class="detail-stack">
-      <div class="detail-hero">
-        <span class="detail-hero__eyebrow">{{ recordType === 'collection' ? 'Collection' : record.category?.name || 'Expense' }}</span>
-        <h1>{{ record.name || record.title }}</h1>
-        <strong>{{ formatCurrency(record.amount || record.total) }}</strong>
-      </div>
-
-      <div class="detail-panel detail-panel--grid">
-        <div v-for="row in detailRows" :key="row.label" class="detail-metric">
-          <span>{{ row.label }}</span>
-          <strong>{{ row.value }}</strong>
+    <div v-else-if="record" class="detail-scroll">
+      <section class="detail-stack">
+        <div class="detail-hero">
+          <span class="detail-hero__eyebrow">{{ recordType === 'collection' ? 'Collection' : record.category?.name || 'Expense' }}</span>
+          <h1>{{ recordType === 'collection' ? (record.name || record.title) : (record.merchant || 'Unknown merchant') }}</h1>
+          <strong>{{ formatCurrency(record.amount || record.total) }}</strong>
         </div>
-      </div>
 
-      <div v-if="recordType === 'collection'" class="detail-panel">
-        <div class="detail-panel__head">
-          <div>
-            <p>Quick entry</p>
-            <h2>Add expense</h2>
-          </div>
-          <RouterLink class="detail-action" :to="{ name: 'editor', query: quickEntryQuery }">Add expense</RouterLink>
-        </div>
-      </div>
-
-      <div v-if="record.notes" class="detail-panel">
-        <p class="detail-label">Notes</p>
-        <p class="detail-notes">{{ record.notes }}</p>
-      </div>
-
-      <div v-if="record.receipt_urls?.length" class="detail-panel">
-        <p class="detail-label">Receipt</p>
-        <img class="detail-image" :src="record.receipt_urls[0]" alt="Receipt attachment" />
-      </div>
-
-      <div v-if="recordType === 'collection' && record.expense_items?.length" class="detail-panel">
-        <div class="detail-panel__head">
-          <div>
-            <p>Items</p>
-            <h2>{{ record.expense_items.length }} expenses</h2>
+        <div class="detail-panel detail-panel--grid">
+          <div v-for="row in detailRows" :key="row.label" class="detail-metric">
+            <span>{{ row.label }}</span>
+            <strong>{{ row.value }}</strong>
           </div>
         </div>
 
-        <div class="detail-list">
-          <RouterLink
-            v-for="item in record.expense_items"
-            :key="item.id"
-            class="detail-list__row"
-            :to="{ name: 'expense-detail', params: { recordType: 'item', id: item.id } }"
-          >
+        <div v-if="recordType === 'collection'" class="detail-panel">
+          <div class="detail-panel__head">
             <div>
-              <strong>{{ item.name }}</strong>
-              <span>{{ item.category?.icon }} {{ item.category?.name }} · {{ formatShortDate(item.expense_date) }}</span>
+              <p>Quick entry</p>
+              <h2>Add expense</h2>
             </div>
-            <em>{{ formatCurrency(item.amount) }}</em>
-          </RouterLink>
+            <RouterLink class="detail-action" :to="{ name: 'editor', query: quickEntryQuery }">Add expense</RouterLink>
+          </div>
         </div>
-      </div>
-    </section>
+
+        <div v-if="record.notes" class="detail-panel">
+          <p class="detail-label">Notes</p>
+          <p class="detail-notes">{{ record.notes }}</p>
+        </div>
+
+        <div v-if="record.receipt_urls?.length" class="detail-panel">
+          <p class="detail-label">Receipt</p>
+          <img class="detail-image" :src="record.receipt_urls[0]" alt="Receipt attachment" />
+        </div>
+
+        <div v-if="recordType === 'collection' && record.expense_items?.length" class="detail-panel">
+          <div class="detail-panel__head">
+            <div>
+              <p>Items</p>
+              <h2>{{ record.expense_items.length }} expenses</h2>
+            </div>
+          </div>
+
+          <div class="detail-list">
+            <RouterLink
+              v-for="item in record.expense_items"
+              :key="item.id"
+              class="detail-list__row"
+              :to="{ name: 'expense-detail', params: { recordType: 'item', id: item.id } }"
+            >
+              <div>
+                <strong>{{ item.merchant || 'Unknown merchant' }}</strong>
+                <span>{{ item.category?.icon }} {{ item.category?.name }} · {{ formatShortDate(item.expense_date) }}</span>
+              </div>
+              <em>{{ formatCurrency(item.amount) }}</em>
+            </RouterLink>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <section v-else class="detail-panel detail-panel--empty">
       <h3>Record not found</h3>
@@ -166,12 +169,19 @@ watch([() => auth.activeLedgerId, () => route.params.recordType, () => route.par
 
 <style scoped>
 .detail-screen {
-  min-height: calc(100dvh - 92px);
+  min-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   background:
     radial-gradient(circle at top, rgba(255, 198, 88, 0.14), transparent 28%),
     linear-gradient(180deg, #121214 0%, #0b0b0d 100%);
   color: #f7f4ef;
-  padding: 12px 10px 110px;
+  padding:
+    12px
+    10px
+    max(14px, calc(14px + env(safe-area-inset-bottom)));
+  overflow: hidden;
 }
 
 .detail-header {
@@ -180,6 +190,14 @@ watch([() => auth.activeLedgerId, () => route.params.recordType, () => route.par
   gap: 10px;
   align-items: center;
   margin-bottom: 12px;
+}
+
+.detail-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 10px;
 }
 
 .detail-header__icon {
@@ -333,5 +351,15 @@ watch([() => auth.activeLedgerId, () => route.params.recordType, () => route.par
 .detail-panel--empty h3,
 .detail-panel--empty p {
   margin: 0;
+}
+
+@media (max-width: 380px) {
+  .detail-screen {
+    padding-inline: 8px;
+  }
+
+  .detail-panel--grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

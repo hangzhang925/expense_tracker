@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  --app-height: 100dvh;
+  --keyboard-offset: 0px;
   --bg-top: #111214;
   --bg-bottom: #0a0b0d;
   --surface: rgba(26, 27, 31, 0.92);
@@ -38,20 +40,25 @@
 
 html {
   min-height: 100%;
+  height: 100%;
   background:
     radial-gradient(circle at 20% -10%, rgba(255, 208, 87, 0.05), transparent 26%),
     radial-gradient(circle at 80% 0%, rgba(140, 180, 255, 0.05), transparent 24%),
     linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+  overscroll-behavior: none;
 }
 
 body {
   margin: 0;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: var(--app-height);
+  height: 100%;
   color: var(--ink);
   background: transparent;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+  touch-action: manipulation;
 }
 
 body,
@@ -65,6 +72,12 @@ textarea {
 button,
 select {
   cursor: pointer;
+}
+
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
 }
 
 button:disabled {
@@ -88,12 +101,13 @@ code {
 }
 
 #app {
-  min-height: 100vh;
+  min-height: var(--app-height);
+  height: var(--app-height);
 }
 
 .mobile-app-shell {
-  height: 100vh;
-  height: 100svh;
+  min-height: var(--app-height);
+  height: var(--app-height);
   display: flex;
   flex-direction: column;
   width: min(100%, var(--shell-max-width));
@@ -107,6 +121,7 @@ code {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mobile-app-shell__content--with-nav {
@@ -518,26 +533,6 @@ code {
   filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.28));
 }
 
-.private-login-card__intro {
-  display: grid;
-  gap: 12px;
-}
-
-.private-login-card__title {
-  margin: 0;
-  font-family: var(--native-font);
-  font-size: clamp(2.2rem, 9vw, 3.5rem);
-  line-height: 0.92;
-  letter-spacing: -0.05em;
-}
-
-.private-login-card__subtitle {
-  margin: 0;
-  max-width: 28ch;
-  color: var(--muted);
-  line-height: 1.6;
-}
-
 .private-login-card__button {
   width: 100%;
   justify-content: center;
@@ -550,7 +545,8 @@ code {
 }
 
 .private-login-card__button-wrap--logo {
-  width: min(100%, 320px);
+  width: 100%;
+  max-width: 100%;
 }
 
 .private-login-card__button--placeholder {
@@ -569,6 +565,7 @@ code {
 .private-login-card__google-button {
   width: 100%;
   min-height: 44px;
+  overflow: hidden;
 }
 
 .private-login-card__google-button > div,
@@ -700,11 +697,13 @@ code {
 .textarea {
   width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface-strong);
   color: var(--ink);
   caret-color: var(--accent-gold);
+  line-height: 1.35;
   transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
@@ -959,6 +958,30 @@ code {
   font-weight: 700;
 }
 
+.record-card__footer {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.record-card__creator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.record-card__creator span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12ch;
+}
+
 .record-card__meta {
   flex-shrink: 0;
   min-width: 84px;
@@ -975,7 +998,8 @@ code {
 .record-card--collection .record-card__content p,
 .record-card--collection .record-card__heading span,
 .record-card--collection .record-card__meta span,
-.record-card--collection .record-card__category {
+.record-card--collection .record-card__category,
+.record-card--collection .record-card__creator {
   color: rgba(255, 249, 243, 0.74);
 }
 
@@ -1285,7 +1309,7 @@ code {
 .floating-create-button {
   position: absolute;
   right: 18px;
-  bottom: calc(var(--tabbar-bottom-safe) + 12px);
+  bottom: calc(var(--tabbar-bottom-safe) + var(--keyboard-offset) + 12px);
   width: 58px;
   height: 58px;
   border: 0;

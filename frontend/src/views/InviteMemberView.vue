@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import AppSelect from '../components/AppSelect.vue'
 import AvatarBadge from '../components/AvatarBadge.vue'
 import IconGlyph from '../components/IconGlyph.vue'
 import { api } from '../services/api'
@@ -122,9 +123,11 @@ async function submitInvite() {
 
         <label class="field">
           <span class="field__label">Ledger</span>
-          <select v-model="inviteForm.ledgerId" class="select">
-            <option v-for="ledger in ownerLedgers" :key="ledger.id" :value="ledger.id">{{ ledger.name }}</option>
-          </select>
+          <AppSelect
+            v-model="inviteForm.ledgerId"
+            :options="ownerLedgers.map((ledger) => ({ label: ledger.name, value: ledger.id }))"
+            placeholder="Pick a ledger"
+          />
           <span class="field__inline-hint">Pick one</span>
         </label>
 

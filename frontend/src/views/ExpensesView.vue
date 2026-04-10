@@ -8,12 +8,16 @@
         </label>
         <label class="field">
           <span>Sort</span>
-          <select v-model="sort">
-            <option value="date_desc">Newest first</option>
-            <option value="date_asc">Oldest first</option>
-            <option value="amount_desc">Highest amount</option>
-            <option value="amount_asc">Lowest amount</option>
-          </select>
+          <AppSelect
+            v-model="sort"
+            :options="[
+              { label: 'Newest first', value: 'date_desc' },
+              { label: 'Oldest first', value: 'date_asc' },
+              { label: 'Highest amount', value: 'amount_desc' },
+              { label: 'Lowest amount', value: 'amount_asc' }
+            ]"
+            placeholder="Sort records"
+          />
         </label>
       </div>
 
@@ -42,6 +46,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import AppSelect from "../components/AppSelect.vue";
 import AppShell from "../components/AppShell.vue";
 import { useAuthStore } from "../stores/auth";
 import { api } from "../services/api";

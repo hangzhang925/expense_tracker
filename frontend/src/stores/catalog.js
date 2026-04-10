@@ -73,6 +73,15 @@ export const useCatalogStore = defineStore('catalog', {
       ])
       return category
     },
+    async updateCategory(id, payload) {
+      const auth = useAuthStore()
+      const category = await api.updateCategory(auth.activeLedgerId, id, payload)
+      this.categories = sortCategories([
+        ...this.categories.filter((entry) => entry.id !== id),
+        category,
+      ])
+      return category
+    },
     async deleteCategory(id) {
       const auth = useAuthStore()
       await api.deleteCategory(auth.activeLedgerId, id)

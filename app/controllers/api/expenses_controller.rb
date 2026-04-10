@@ -28,7 +28,7 @@ module Api
     end
 
     def collection_records
-      current_ledger.expense_collections.active.includes(:expense_category, expense_items: :expense_category).map do |collection|
+      current_ledger.expense_collections.active.includes(:user, :expense_category, expense_items: [ :user, :expense_category ]).map do |collection|
         active_items = collection.expense_items.active.sort_by(&:expense_date).reverse
         item_count = active_items.length
         {
@@ -39,16 +39,18 @@ module Api
           date: collection.display_date,
           sort_amount: collection.total.to_d,
           category: category_payload(collection.expense_category),
+          user: user_payload(collection.user),
           subtitle: "#{item_count} item#{'s' unless item_count == 1}",
           expense_items: active_items.map do |item|
             {
               id: item.id,
-              name: item.name,
+              merchant: item.merchant,
               amount: format_amount(item.amount),
               expense_date: item.expense_date,
               expense_collection_id: collection.id,
               notes: item.notes,
-              category: category_payload(item.expense_category)
+              category: category_payload(item.expense_category),
+              user: user_payload(item.user)
             }
           end
         }
@@ -56,16 +58,18 @@ module Api
     end
 
     def standalone_item_records
-      current_ledger.expense_items.active.where(expense_collection_id: nil).includes(:expense_category).map do |item|
+      current_ledger.expense_items.active.where(expense_collection_id: nil).includes(:user, :expense_category).map do |item|
         {
           record_type: "item",
           id: item.id,
-          title: item.name,
+          title: item.merchant,
+          merchant: item.merchant,
           amount: format_amount(item.amount),
           date: item.expense_date,
           sort_amount: item.amount.to_d,
           category: category_payload(item.expense_category),
-          notes: item.notes
+          notes: item.notes,
+          user: user_payload(item.user)
         }
       end
     end
@@ -74,7 +78,14 @@ module Api
       search = params[:search].to_s.strip.downcase
       return records if search.blank?
 
-      records.select { |record| record[:title].to_s.downcase.include?(search) }
+      records.select do |record|
+        [
+          record[:title],
+          record[:merchant],
+          record[:notes],
+          record[:subtitle]
+        ].compact.any? { |value| value.to_s.downcase.include?(search) }
+      end
     end
 
     def apply_category_filter(records)

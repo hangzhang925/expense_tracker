@@ -1,4 +1,6 @@
 <script setup>
+import AppSelect from './AppSelect.vue'
+
 defineProps({
   ledgers: {
     type: Array,
@@ -21,11 +23,12 @@ defineEmits(['select-ledger', 'set-default'])
   <div class="ledger-switcher">
     <label class="field ledger-switcher__field">
       <span class="field__label">Ledger</span>
-      <select class="select" :value="activeLedgerId || ''" @change="$emit('select-ledger', Number($event.target.value))">
-        <option v-for="ledger in ledgers" :key="ledger.id" :value="ledger.id">
-          {{ ledger.name }}
-        </option>
-      </select>
+      <AppSelect
+        :model-value="activeLedgerId || ''"
+        :options="ledgers.map((ledger) => ({ label: ledger.name, value: ledger.id }))"
+        placeholder="Choose ledger"
+        @update:model-value="$emit('select-ledger', Number($event))"
+      />
     </label>
 
     <button v-if="canSetDefault" class="button-secondary" type="button" @click="$emit('set-default')">Set default</button>

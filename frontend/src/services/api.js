@@ -101,7 +101,7 @@ function buildProfileBody(payload) {
 
 function buildExpenseItemBody(payload) {
   const expenseItem = {
-    name: payload.name,
+    merchant: payload.merchant,
     amount: payload.amount,
     expense_date: payload.expense_date,
     notes: payload.notes,
@@ -133,6 +133,24 @@ function buildExpenseItemBody(payload) {
   }
 
   return jsonBody({ expense_item: expenseItem })
+}
+
+function buildAiMessageBody(payload) {
+  const message = {
+    content: payload.content || '',
+  }
+
+  const attachments = Array.isArray(payload.attachments) ? payload.attachments.filter((entry) => entry instanceof File) : []
+  if (attachments.length) {
+    const formData = new FormData()
+    formData.append('message[content]', message.content)
+    attachments.forEach((file) => {
+      formData.append('message[attachments][]', file)
+    })
+    return formData
+  }
+
+  return jsonBody({ message })
 }
 
 export const api = {
@@ -268,6 +286,19 @@ export const api = {
     )
     return response?.expense_item
   },
+  async getMerchantSuggestions(ledgerId, params = {}) {
+    const searchParams = new URLSearchParams()
+    if (params.expense_category_id) searchParams.set('expense_category_id', String(params.expense_category_id))
+    if (params.query) searchParams.set('query', params.query)
+    const query = searchParams.toString()
+    const response = await safeRequest(
+      ledgerPath(ledgerId, `/expense_items/merchant_suggestions${query ? `?${query}` : ''}`),
+      { method: 'GET' },
+      'getMerchantSuggestions',
+      { ledgerId, ...params },
+    )
+    return response?.merchants || []
+  },
   async createItem(ledgerId, payload) {
     const response = await safeRequest(
       ledgerPath(ledgerId, '/expense_items'),
@@ -288,6 +319,58 @@ export const api = {
   },
   deleteItem(ledgerId, id) {
     return safeRequest(ledgerPath(ledgerId, `/expense_items/${id}`), { method: 'DELETE' }, 'deleteItem', { ledgerId, id })
+  },
+  async listAiThreads(ledgerId) {
+    const response = await safeRequest(ledgerPath(ledgerId, '/ai_threads'), { method: 'GET' }, 'listAiThreads', { ledgerId })
+    return response?.ai_threads || []
+  },
+  async createAiThread(ledgerId, payload = {}) {
+    return safeRequest(
+      ledgerPath(ledgerId, '/ai_threads'),
+      { method: 'POST', body: jsonBody(payload) },
+      'createAiThread',
+      { ledgerId, ...payload },
+    )
+  },
+  async getAiThread(ledgerId, id) {
+    return safeRequest(
+      ledgerPath(ledgerId, `/ai_threads/${id}`),
+      { method: 'GET' },
+      'getAiThread',
+      { ledgerId, id },
+    )
+  },
+  async sendAiMessage(ledgerId, threadId, payload) {
+    return safeRequest(
+      ledgerPath(ledgerId, `/ai_threads/${threadId}/messages`),
+      { method: 'POST', body: buildAiMessageBody(payload) },
+      'sendAiMessage',
+      { ledgerId, threadId, ...payload },
+    )
+  },
+  async confirmAiDraft(ledgerId, threadId) {
+    return safeRequest(
+      ledgerPath(ledgerId, `/ai_threads/${threadId}/confirm`),
+      { method: 'POST' },
+      'confirmAiDraft',
+      { ledgerId, threadId },
+    )
+  },
+  async discardAiThread(ledgerId, threadId) {
+    return safeRequest(
+      ledgerPath(ledgerId, `/ai_threads/${threadId}/discard`),
+      { method: 'POST' },
+      'discardAiThread',
+      { ledgerId, threadId },
+    )
+  },
+  async linkAiDraftExpense(ledgerId, threadId, expenseItemId) {
+    return safeRequest(
+      ledgerPath(ledgerId, `/ai_threads/${threadId}/link_expense`),
+      { method: 'POST', body: jsonBody({ draft: { expense_item_id: expenseItemId } }) },
+      'linkAiDraftExpense',
+      { ledgerId, threadId, expenseItemId },
+    )
   },
   getMonthlySummary(ledgerId, month) {
     const query = month ? `?month=${encodeURIComponent(month)}` : ''

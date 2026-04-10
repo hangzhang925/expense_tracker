@@ -40,13 +40,14 @@ module Api
     end
 
     def collection_params
-      params.require(:expense_collection).permit(:name, :expense_category_id)
+      params.require(:expense_collection).permit(:name, :notes, :expense_category_id)
     end
 
     def collection_payload(collection)
       {
         id: collection.id,
         name: collection.name,
+        notes: collection.notes,
         start_date: collection.start_date,
         end_date: collection.end_date,
         total: format_amount(collection.total),
@@ -60,7 +61,7 @@ module Api
     def item_payload(item)
       {
         id: item.id,
-        name: item.name,
+        merchant: item.merchant,
         amount: format_amount(item.amount),
         expense_date: item.expense_date,
         notes: item.notes,

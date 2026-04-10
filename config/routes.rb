@@ -18,7 +18,15 @@ Rails.application.routes.draw do
 
       resources :expense_categories, except: [ :new, :edit ]
       resources :expense_collections, except: [ :new, :edit ]
-      resources :expense_items, except: [ :new, :edit ]
+      resources :expense_items, except: [ :new, :edit ] do
+        get "merchant_suggestions", on: :collection
+      end
+      resources :ai_threads, only: [ :index, :show, :create ] do
+        post "confirm", on: :member
+        post "discard", on: :member
+        post "link_expense", on: :member
+        resources :messages, controller: "ai_messages", only: [ :create ]
+      end
 
       get "summary/monthly", to: "summaries#monthly"
       get "expenses/combined_list", to: "expenses#combined_list"
@@ -32,4 +40,5 @@ Rails.application.routes.draw do
   end
 
   root "home#index"
+  get "*path", to: "home#index", constraints: ->(request) { request.format.html? }
 end

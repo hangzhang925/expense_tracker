@@ -47,3 +47,20 @@ export function shiftMonth(monthKey, delta) {
 export function sortByRecentDate(records) {
   return [...records].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
 }
+
+export function compactText(value) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export function truncateDisplayText(value, maxLength = 5) {
+  const normalized = compactText(value)
+  const glyphs = Array.from(normalized)
+
+  if (glyphs.length <= maxLength) {
+    return normalized
+  }
+
+  return `${glyphs.slice(0, maxLength).join('')}...`
+}
