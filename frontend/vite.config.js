@@ -3,6 +3,10 @@ import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  test: {
+    environment: "jsdom",
+    globals: true
+  },
   plugins: [
     vue(),
     VitePWA({
@@ -51,7 +55,6 @@ export default defineConfig({
     proxy: {
       "/auth": "http://127.0.0.1:3000",
       "/ledgers": "http://127.0.0.1:3000",
-      "/summary": "http://127.0.0.1:3000",
       "/expenses": "http://127.0.0.1:3000",
       "/expense_items": "http://127.0.0.1:3000",
       "/expense_collections": "http://127.0.0.1:3000",

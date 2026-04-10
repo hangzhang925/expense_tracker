@@ -1,0 +1,2 @@
+#!/usr/bin/env ruby.exe
+load File.expand_path("../script/create_pr.rb", __dir__)

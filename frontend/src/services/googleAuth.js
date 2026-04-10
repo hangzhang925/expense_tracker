@@ -81,6 +81,7 @@ export async function renderGoogleSignInButton(element, callback) {
   })
 
   element.replaceChildren()
+  const measuredWidth = Math.floor(element.getBoundingClientRect().width || element.clientWidth || element.offsetWidth || 0)
 
   google.accounts.id.renderButton(element, {
     type: 'standard',
@@ -88,7 +89,7 @@ export async function renderGoogleSignInButton(element, callback) {
     text: 'continue_with',
     shape: 'pill',
     size: 'large',
-    width: element.offsetWidth || 360,
+    width: Math.max(220, Math.min(measuredWidth, 400)),
     logo_alignment: 'left',
   })
 }

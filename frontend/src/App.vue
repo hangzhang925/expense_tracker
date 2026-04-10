@@ -10,7 +10,7 @@ const router = useRouter()
 
 const showAppChrome = computed(() => route.name && route.name !== 'login')
 const showBottomNav = computed(() => route.meta.chrome === 'root' || route.meta.chrome === 'detail')
-const showCreateButton = computed(() => route.meta.chrome === 'root')
+const showCreateButton = computed(() => route.meta.chrome === 'root' && route.name !== 'ai')
 
 function openEditor() {
   router.push({ name: 'editor' })

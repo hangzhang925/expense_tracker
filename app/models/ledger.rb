@@ -9,6 +9,8 @@ class Ledger < ApplicationRecord
   has_many :expense_categories, -> { active }, dependent: :restrict_with_exception
   has_many :expense_collections, -> { active }, dependent: :restrict_with_exception
   has_many :expense_items, -> { active }, dependent: :restrict_with_exception
+  has_many :ai_threads, dependent: :restrict_with_exception
+  has_many :expense_entry_drafts, dependent: :restrict_with_exception
 
   validates :name, presence: true
   validate :active_name_must_be_unique_per_owner

@@ -14,7 +14,7 @@ module Api
 
     def create
       category = manageable_categories.create!(
-        category_params.merge(
+        create_category_params.merge(
           user: current_user,
           ledger: current_ledger,
           scope_kind: ExpenseCategory::SCOPE_CUSTOM
@@ -25,7 +25,7 @@ module Api
 
     def update
       category = manageable_categories.find(params[:id])
-      category.update!(category_params)
+      category.update!(update_category_params)
       render json: { category: category_payload(category) }
     end
 
@@ -45,8 +45,12 @@ module Api
       current_ledger.expense_categories.active.custom_scope
     end
 
-    def category_params
+    def create_category_params
       params.require(:expense_category).permit(:name, :icon)
+    end
+
+    def update_category_params
+      params.require(:expense_category).permit(:icon)
     end
 
     def category_payload(category)

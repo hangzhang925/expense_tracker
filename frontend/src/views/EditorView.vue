@@ -1,21 +1,42 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import AppSelect from '../components/AppSelect.vue'
 import IconGlyph from '../components/IconGlyph.vue'
+import { api } from '../services/api'
+import { useAiStore } from '../stores/ai'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogStore } from '../stores/catalog'
 import { useRecordsStore } from '../stores/records'
 import { formatCurrency, localDateInputValue } from '../utils/format'
 
+const BUILT_IN_ICON_NAMES = new Set([
+  'utensils',
+  'car',
+  'plane',
+  'bolt',
+  'heart',
+  'home',
+  'gift',
+  'wallet',
+  'stroller',
+  'gamepad',
+  'pill',
+  'paw',
+  'tag',
+])
+
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const ai = useAiStore()
 const catalog = useCatalogStore()
 const records = useRecordsStore()
 
 const mode = ref(route.query.kind === 'collection' ? 'collection' : 'item')
 const editingId = computed(() => (route.query.id ? Number(route.query.id) : null))
+const aiThreadId = computed(() => (route.query.ai_thread_id ? Number(route.query.ai_thread_id) : null))
 const seededCollectionId = computed(() => (route.query.collectionId ? Number(route.query.collectionId) : null))
 const isLoading = ref(false)
 const isSaving = ref(false)
@@ -23,6 +44,9 @@ const isDeletingCategory = ref(false)
 const creatingCategory = ref(false)
 const errorMessage = ref('')
 const showCategoryCreator = ref(false)
+const categoryEditorMode = ref('create')
+const merchantSuggestions = ref([])
+const merchantSuggestionsLoading = ref(false)
 
 const categoryForm = reactive({
   name: '',
@@ -30,7 +54,7 @@ const categoryForm = reactive({
 })
 
 const itemForm = reactive({
-  name: '',
+  merchant: '',
   amount: '',
   expense_date: localDateInputValue(),
   expense_category_id: '',
@@ -40,10 +64,12 @@ const itemForm = reactive({
 
 const collectionForm = reactive({
   name: '',
+  notes: '',
 })
 
 const isEditing = computed(() => Boolean(editingId.value))
 const isItemMode = computed(() => mode.value === 'item')
+const isAiDraftMode = computed(() => Boolean(aiThreadId.value) && !isEditing.value && isItemMode.value)
 const screenEyebrow = computed(() => (isEditing.value ? 'Edit expense' : 'New expense'))
 const screenTitle = computed(() => (isItemMode.value ? 'Quick entry' : 'Collection'))
 const recentCollections = computed(() => {
@@ -58,15 +84,48 @@ const recentCollections = computed(() => {
 const categoryTiles = computed(() => catalog.categories)
 const selectedCategory = computed(() => catalog.categories.find((entry) => entry.id === Number(itemForm.expense_category_id)) || null)
 const canDeleteCategory = computed(() => Boolean(selectedCategory.value?.scope_kind === 'custom'))
+const canEditCategory = computed(() => Boolean(selectedCategory.value?.scope_kind === 'custom'))
+const isEditingCategory = computed(() => categoryEditorMode.value === 'edit')
 const displayAmount = computed(() => itemForm.amount)
+const collectionOptions = computed(() => [
+  { label: 'No collection', value: '' },
+  ...recentCollections.value.map((collection) => ({
+    label: collection.name,
+    value: collection.id,
+  })),
+])
 
 function resetMessages() {
   errorMessage.value = ''
 }
 
+function splitGraphemes(value) {
+  const normalized = String(value || '').trim()
+  if (!normalized) return []
+
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(normalized), (entry) => entry.segment)
+  }
+
+  return Array.from(normalized)
+}
+
+function normalizeCategoryIcon(value) {
+  return splitGraphemes(value).join('')
+}
+
+function hasSingleIcon(value) {
+  const normalized = String(value || '').trim()
+  return BUILT_IN_ICON_NAMES.has(normalized) || splitGraphemes(normalized).length === 1
+}
+
+function isGlyphIcon(icon) {
+  return BUILT_IN_ICON_NAMES.has(String(icon || ''))
+}
+
 function resetItemForm() {
   Object.assign(itemForm, {
-    name: '',
+    merchant: '',
     amount: '',
     expense_date: localDateInputValue(),
     expense_category_id: catalog.categories[0]?.id || '',
@@ -78,12 +137,22 @@ function resetItemForm() {
 function resetCollectionForm() {
   Object.assign(collectionForm, {
     name: '',
+    notes: '',
   })
 }
 
 function resetForms() {
   resetItemForm()
   resetCollectionForm()
+}
+
+function resetCategoryEditor() {
+  Object.assign(categoryForm, {
+    name: '',
+    icon: '',
+  })
+  categoryEditorMode.value = 'create'
+  showCategoryCreator.value = false
 }
 
 function switchMode(nextMode) {
@@ -101,31 +170,30 @@ function syncAmountFromRecord(value) {
   itemForm.amount = value ? String(value) : ''
 }
 
-function appendAmount(key) {
-  const current = itemForm.amount || ''
-  if (key === '.') {
-    if (!current) itemForm.amount = '0.'
-    else if (!current.includes('.')) itemForm.amount = `${current}.`
-    return
-  }
-
-  const [, decimalPart = ''] = current.split('.')
-  if (current.includes('.') && decimalPart.length >= 2) return
-  itemForm.amount = !current || current === '0' ? key : `${current}${key}`
+function normalizeMerchantInput(value) {
+  return String(value ?? '').trim()
 }
 
-function appendDoubleZero() {
-  if (!itemForm.amount || itemForm.amount === '0') {
-    itemForm.amount = '0'
-    return
+function sanitizeAmount(value) {
+  const digitsOnly = String(value || '').replace(/[^\d.]/g, '')
+  const [integerPart = '', ...decimalParts] = digitsOnly.split('.')
+  const safeInteger = integerPart.replace(/^0+(?=\d)/, '') || (digitsOnly.startsWith('.') ? '0' : integerPart)
+  const safeDecimal = decimalParts.join('').slice(0, 2)
+
+  if (digitsOnly.includes('.')) {
+    return `${safeInteger || '0'}.${safeDecimal}`
   }
 
-  if (itemForm.amount.includes('.')) return
-  itemForm.amount = `${itemForm.amount}00`
+  return safeInteger
 }
 
-function backspaceAmount() {
-  itemForm.amount = (itemForm.amount || '').slice(0, -1)
+function handleAmountInput(event) {
+  itemForm.amount = sanitizeAmount(event.target.value)
+}
+
+function normalizeAmountBlur() {
+  if (!itemForm.amount) return
+  itemForm.amount = itemForm.amount.endsWith('.') ? itemForm.amount.slice(0, -1) : itemForm.amount
 }
 
 function clearAmount() {
@@ -134,8 +202,29 @@ function clearAmount() {
 
 async function loadExistingRecord() {
   if (!editingId.value || !auth.activeLedgerId) {
-    resetForms()
-    applySeededCollection()
+    if (isAiDraftMode.value) {
+      await ai.bootstrap()
+      if (aiThreadId.value) {
+        await ai.openThreadFromQuery(aiThreadId.value)
+      }
+      const draft = ai.draft
+      resetForms()
+      if (draft) {
+        Object.assign(itemForm, {
+          merchant: String(draft.merchant_name ?? ''),
+          amount: draft.amount ? String(draft.amount) : '',
+          expense_date: draft.expense_date || localDateInputValue(),
+          expense_category_id: draft.expense_category_id || draft.category?.id || catalog.categories[0]?.id || '',
+          expense_collection_id: '',
+          notes: draft.notes || '',
+        })
+      } else {
+        applySeededCollection()
+      }
+    } else {
+      resetForms()
+      applySeededCollection()
+    }
     return
   }
 
@@ -145,12 +234,17 @@ async function loadExistingRecord() {
   try {
     if (mode.value === 'collection') {
       const record = await catalog.getCollectionById(editingId.value)
-      if (record) collectionForm.name = record.name || ''
+      if (record) {
+        Object.assign(collectionForm, {
+          name: record.name || '',
+          notes: record.notes || '',
+        })
+      }
     } else {
       const record = await catalog.getItemById(editingId.value)
       if (record) {
         Object.assign(itemForm, {
-          name: record.name || '',
+          merchant: String(record.merchant ?? ''),
           expense_date: record.expense_date || localDateInputValue(),
           expense_category_id: record.expense_category_id || record.category?.id || '',
           expense_collection_id: record.expense_collection_id || '',
@@ -175,9 +269,45 @@ async function bootstrapCatalog() {
   applySeededCollection()
 }
 
+function openCreateCategory() {
+  resetMessages()
+  categoryEditorMode.value = 'create'
+  showCategoryCreator.value = true
+  Object.assign(categoryForm, {
+    name: '',
+    icon: '',
+  })
+}
+
+function openEditCategory() {
+  if (!selectedCategory.value || !canEditCategory.value) return
+
+  resetMessages()
+  categoryEditorMode.value = 'edit'
+  showCategoryCreator.value = true
+  Object.assign(categoryForm, {
+    name: selectedCategory.value.name || '',
+    icon: selectedCategory.value.icon || '',
+  })
+}
+
+function selectCategory(categoryId) {
+  const nextId = Number(categoryId)
+  if (Number(itemForm.expense_category_id) === nextId) return
+
+  itemForm.expense_category_id = nextId
+  itemForm.merchant = ''
+  clearMerchantSuggestions()
+}
+
 async function saveCategory() {
-  if (!categoryForm.name.trim()) {
+  if (!isEditingCategory.value && !categoryForm.name.trim()) {
     errorMessage.value = 'Category name is required'
+    return
+  }
+
+  if (!hasSingleIcon(categoryForm.icon)) {
+    errorMessage.value = 'Icon must be a single symbol or built-in icon name'
     return
   }
 
@@ -185,16 +315,19 @@ async function saveCategory() {
   resetMessages()
 
   try {
-    const category = await catalog.createCategory({
-      name: categoryForm.name.trim(),
-      icon: categoryForm.icon.trim(),
-    })
+    const payload = {
+      icon: normalizeCategoryIcon(categoryForm.icon),
+    }
+    const category = isEditingCategory.value
+      ? await catalog.updateCategory(selectedCategory.value.id, payload)
+      : await catalog.createCategory({
+          name: categoryForm.name.trim(),
+          ...payload,
+        })
     itemForm.expense_category_id = category.id
-    categoryForm.name = ''
-    categoryForm.icon = ''
-    showCategoryCreator.value = false
+    resetCategoryEditor()
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Unable to create category'
+    errorMessage.value = error instanceof Error ? error.message : isEditingCategory.value ? 'Unable to update category' : 'Unable to create category'
   } finally {
     creatingCategory.value = false
   }
@@ -209,6 +342,7 @@ async function deleteSelectedCategory() {
   try {
     await catalog.deleteCategory(selectedCategory.value.id)
     itemForm.expense_category_id = catalog.categories[0]?.id || ''
+    resetCategoryEditor()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Unable to delete category'
   } finally {
@@ -226,18 +360,24 @@ async function submit(options = {}) {
 
   try {
     if (mode.value === 'collection') {
+      const payload = {
+        name: collectionForm.name,
+        notes: collectionForm.notes,
+      }
       const record = isEditing.value
-        ? await catalog.updateCollection(editingId.value, { name: collectionForm.name })
-        : await catalog.createCollection({ name: collectionForm.name })
+        ? await catalog.updateCollection(editingId.value, payload)
+        : await catalog.createCollection(payload)
 
       await Promise.all([catalog.bootstrap(), records.bootstrap()])
       await router.replace({ name: 'expense-detail', params: { recordType: 'collection', id: record.id } })
       return
     }
 
+    const normalizedMerchant = normalizeMerchantInput(itemForm.merchant)
+
     const record = isEditing.value
       ? await catalog.updateItem(editingId.value, {
-          name: itemForm.name,
+          merchant: normalizedMerchant,
           amount: Number(itemForm.amount),
           expense_date: itemForm.expense_date,
           notes: itemForm.notes,
@@ -246,7 +386,7 @@ async function submit(options = {}) {
           metadata: {},
         })
       : await catalog.createItem({
-          name: itemForm.name,
+          merchant: normalizedMerchant,
           amount: Number(itemForm.amount),
           expense_date: itemForm.expense_date,
           notes: itemForm.notes,
@@ -256,6 +396,10 @@ async function submit(options = {}) {
         })
 
     await Promise.all([catalog.bootstrap(), records.bootstrap()])
+
+    if (isAiDraftMode.value && aiThreadId.value && record?.id) {
+      await ai.linkExpense(aiThreadId.value, record.id)
+    }
 
     if (stayOnEditor && !isEditing.value) {
       resetItemForm()
@@ -271,13 +415,48 @@ async function submit(options = {}) {
   }
 }
 
-async function saveAndAddAnother() {
-  await submit({ stayOnEditor: true })
+let merchantSuggestionTimer = null
+
+function clearMerchantSuggestions() {
+  merchantSuggestions.value = []
+}
+
+function selectMerchantSuggestion(merchant) {
+  itemForm.merchant = merchant
+  clearMerchantSuggestions()
+}
+
+async function fetchMerchantSuggestions() {
+  if (!isItemMode.value || !auth.activeLedgerId || !itemForm.expense_category_id) {
+    clearMerchantSuggestions()
+    return
+  }
+
+  merchantSuggestionsLoading.value = true
+
+  try {
+    const suggestions = await api.getMerchantSuggestions(auth.activeLedgerId, {
+      expense_category_id: Number(itemForm.expense_category_id),
+      query: itemForm.merchant.trim(),
+    })
+    const normalizedMerchant = itemForm.merchant.trim().toLowerCase()
+    merchantSuggestions.value = suggestions.filter((entry) => entry.merchant.toLowerCase() !== normalizedMerchant)
+  } catch {
+    clearMerchantSuggestions()
+  } finally {
+    merchantSuggestionsLoading.value = false
+  }
+}
+
+function scheduleMerchantSuggestions() {
+  if (merchantSuggestionTimer) clearTimeout(merchantSuggestionTimer)
+  merchantSuggestionTimer = setTimeout(fetchMerchantSuggestions, 120)
 }
 
 watch(() => route.query.kind, async (value) => {
   mode.value = value === 'collection' ? 'collection' : 'item'
   resetMessages()
+  resetCategoryEditor()
   if (!auth.activeLedgerId) return
   if (!catalog.categories.length || !catalog.collections.length) await bootstrapCatalog()
   await loadExistingRecord()
@@ -285,9 +464,13 @@ watch(() => route.query.kind, async (value) => {
 
 watch(() => route.query.id, loadExistingRecord)
 watch(() => route.query.collectionId, applySeededCollection)
+watch(() => route.query.ai_thread_id, loadExistingRecord)
+watch(() => itemForm.expense_category_id, scheduleMerchantSuggestions)
+watch(() => itemForm.merchant, scheduleMerchantSuggestions)
 
 watch(() => auth.activeLedgerId, async () => {
   resetForms()
+  resetCategoryEditor()
   if (!auth.activeLedgerId) return
   await bootstrapCatalog()
   await loadExistingRecord()
@@ -297,12 +480,16 @@ onMounted(async () => {
   await bootstrapCatalog()
   await loadExistingRecord()
 })
+
+onBeforeUnmount(() => {
+  if (merchantSuggestionTimer) clearTimeout(merchantSuggestionTimer)
+})
 </script>
 
 <template>
   <div class="editor-screen">
     <header class="editor-topbar">
-      <button class="editor-topbar__icon" type="button" aria-label="Back to expense home" @click="router.push({ name: 'expense' })">
+      <button class="editor-topbar__icon" type="button" aria-label="Back to expense home" @click="aiThreadId ? router.push({ name: 'ai', query: { threadId: aiThreadId } }) : router.push({ name: 'expense' })">
         <IconGlyph name="back" :size="18" />
       </button>
       <div class="editor-topbar__copy">
@@ -329,18 +516,95 @@ onMounted(async () => {
         <form v-else class="editor-form" @submit.prevent="submit()">
           <div class="editor-scroll">
             <template v-if="mode === 'item'">
+              <section class="editor-panel category-zone">
+                <div class="category-zone__header">
+                  <span class="eyebrow">Category</span>
+                  <div class="category-zone__actions">
+                    <button class="category-action" type="button" aria-label="Add category" @click="openCreateCategory">+</button>
+                    <button class="category-action category-action--edit" type="button" aria-label="Edit selected category icon" :disabled="!canEditCategory" @click="openEditCategory">
+                      <IconGlyph name="editor" :size="14" />
+                    </button>
+                    <button class="category-action" type="button" aria-label="Delete selected category" :disabled="!canDeleteCategory || isDeletingCategory" @click="deleteSelectedCategory">-</button>
+                  </div>
+                </div>
+
+                <div class="category-grid" role="list">
+                  <button
+                    v-for="category in categoryTiles"
+                    :key="category.id"
+                    class="category-tile"
+                    :class="{ 'is-active': Number(itemForm.expense_category_id) === category.id }"
+                    type="button"
+                    @click="selectCategory(category.id)"
+                  >
+                    <span class="category-tile__icon">
+                      <IconGlyph v-if="isGlyphIcon(category.icon)" :name="category.icon" :size="18" />
+                      <span v-else>{{ category.icon || '+' }}</span>
+                    </span>
+                    <span class="category-tile__label">{{ category.name }}</span>
+                  </button>
+                </div>
+
+                <div v-if="showCategoryCreator" class="category-creator">
+                  <label class="mini-field">
+                    <span>Name</span>
+                    <input v-model="categoryForm.name" class="mini-input" type="text" placeholder="Custom" :disabled="isEditingCategory" />
+                  </label>
+                  <label class="mini-field mini-field--icon-input">
+                    <span>Icon</span>
+                    <input v-model="categoryForm.icon" class="mini-input mini-input--icon" type="text" placeholder="🧾" maxlength="8" />
+                    <span class="mini-field__hint">Enter one icon or emoji only</span>
+                  </label>
+                  <button class="inline-save" type="button" :disabled="creatingCategory" @click="saveCategory">
+                    {{ creatingCategory ? '...' : isEditingCategory ? 'Update' : 'Save' }}
+                  </button>
+                </div>
+              </section>
+
               <section class="editor-panel">
                 <div class="amount-panel__display">
-                  <span>{{ auth.activeLedger?.name || 'Ledger' }}</span>
+                  <div class="amount-panel__header">
+                    <span>{{ auth.activeLedger?.name || 'Ledger' }}</span>
+                    <button v-if="itemForm.amount" class="amount-panel__clear" type="button" @click="clearAmount">Clear</button>
+                  </div>
                   <strong>{{ formatCurrency(displayAmount) }}</strong>
-                  <button v-if="itemForm.amount" class="amount-panel__clear" type="button" @click="clearAmount">Clear</button>
+                  <label class="amount-panel__field">
+                    <span>Amount</span>
+                    <input
+                      :value="itemForm.amount"
+                      class="amount-panel__input"
+                      type="text"
+                      inputmode="decimal"
+                      pattern="[0-9]*[.]?[0-9]{0,2}"
+                      placeholder="0.00"
+                      autocomplete="off"
+                      enterkeyhint="done"
+                      @input="handleAmountInput"
+                      @blur="normalizeAmountBlur"
+                    />
+                  </label>
                 </div>
               </section>
 
               <section class="editor-panel compact-grid compact-grid--two">
                 <label class="mini-field">
-                  <span>What</span>
-                  <input v-model="itemForm.name" class="mini-input" type="text" placeholder="Coffee" />
+                  <span>Merchant</span>
+                  <div class="merchant-field">
+                    <input v-model="itemForm.merchant" class="mini-input" type="text" placeholder="Costco" enterkeyhint="next" autocomplete="off" />
+                    <div v-if="merchantSuggestions.length" class="merchant-suggestions" role="listbox" aria-label="Merchant suggestions">
+                      <button
+                        v-for="entry in merchantSuggestions"
+                        :key="entry.merchant"
+                        class="merchant-suggestion"
+                        type="button"
+                        @click="selectMerchantSuggestion(entry.merchant)"
+                      >
+                        <strong>{{ entry.merchant }}</strong>
+                        <span>{{ entry.usage_count }}x recently</span>
+                      </button>
+                    </div>
+                    <p v-else-if="merchantSuggestionsLoading && itemForm.merchant" class="merchant-hint">Looking up recent merchants...</p>
+                  </div>
                 </label>
 
                 <label class="mini-field">
@@ -351,53 +615,14 @@ onMounted(async () => {
 
               <section class="editor-panel compact-grid compact-grid--two">
                 <label class="mini-field">
-                  <span>Ledger group</span>
-                  <select v-model="itemForm.expense_collection_id" class="mini-input">
-                    <option value="">No collection</option>
-                    <option v-for="collection in recentCollections" :key="collection.id" :value="collection.id">{{ collection.name }}</option>
-                  </select>
+                  <span>Note</span>
+                  <input v-model="itemForm.notes" class="mini-input" type="text" placeholder="Optional" enterkeyhint="done" />
                 </label>
 
                 <label class="mini-field">
-                  <span>Note</span>
-                  <input v-model="itemForm.notes" class="mini-input" type="text" placeholder="Optional" />
+                  <span>Ledger group</span>
+                  <AppSelect v-model="itemForm.expense_collection_id" :options="collectionOptions" placeholder="No collection" variant="compact" />
                 </label>
-              </section>
-
-              <section class="editor-panel category-zone">
-                <div class="category-zone__header">
-                  <span class="eyebrow">Category</span>
-                  <div class="category-zone__actions">
-                    <button class="category-action" type="button" aria-label="Add category" @click="showCategoryCreator = !showCategoryCreator">+</button>
-                    <button class="category-action" type="button" aria-label="Delete selected category" :disabled="!canDeleteCategory || isDeletingCategory" @click="deleteSelectedCategory">-</button>
-                  </div>
-                </div>
-
-                <div class="category-grid">
-                  <button
-                    v-for="category in categoryTiles"
-                    :key="category.id"
-                    class="category-tile"
-                    :class="{ 'is-active': Number(itemForm.expense_category_id) === category.id }"
-                    type="button"
-                    @click="itemForm.expense_category_id = category.id"
-                  >
-                    <span class="category-tile__icon">{{ category.icon || '+' }}</span>
-                    <span class="category-tile__label">{{ category.name }}</span>
-                  </button>
-                </div>
-
-                <div v-if="showCategoryCreator" class="category-creator">
-                  <label class="mini-field">
-                    <span>Name</span>
-                    <input v-model="categoryForm.name" class="mini-input" type="text" placeholder="Custom" />
-                  </label>
-                  <label class="mini-field mini-field--icon">
-                    <span>Icon</span>
-                    <input v-model="categoryForm.icon" class="mini-input" type="text" placeholder="*" />
-                  </label>
-                  <button class="inline-save" type="button" :disabled="creatingCategory" @click="saveCategory">{{ creatingCategory ? '...' : 'Save' }}</button>
-                </div>
               </section>
             </template>
 
@@ -406,43 +631,29 @@ onMounted(async () => {
                 <span>Collection name</span>
                 <input v-model="collectionForm.name" class="mini-input mini-input--hero" type="text" placeholder="Weekend trip" />
               </label>
+
+              <label class="mini-field mini-field--spacious">
+                <span>Note</span>
+                <textarea
+                  v-model="collectionForm.notes"
+                  class="mini-input mini-input--textarea"
+                  rows="4"
+                  placeholder="Optional details for this collection"
+                ></textarea>
+              </label>
             </section>
 
             <p v-if="errorMessage" class="editor-error">{{ errorMessage }}</p>
           </div>
 
-          <div v-if="mode === 'item'" class="editor-dock">
-            <div class="keypad">
-              <button class="keypad__key" type="button" @click="appendAmount('1')">1</button>
-              <button class="keypad__key" type="button" @click="appendAmount('2')">2</button>
-              <button class="keypad__key" type="button" @click="appendAmount('3')">3</button>
-              <button class="keypad__key keypad__key--utility" type="button" @click="clearAmount">Clear</button>
-
-              <button class="keypad__key" type="button" @click="appendAmount('4')">4</button>
-              <button class="keypad__key" type="button" @click="appendAmount('5')">5</button>
-              <button class="keypad__key" type="button" @click="appendAmount('6')">6</button>
-              <button class="keypad__key keypad__key--utility" type="button" @click="backspaceAmount">
-                <IconGlyph name="back" :size="16" />
-              </button>
-
-              <button class="keypad__key" type="button" @click="appendAmount('7')">7</button>
-              <button class="keypad__key" type="button" @click="appendAmount('8')">8</button>
-              <button class="keypad__key" type="button" @click="appendAmount('9')">9</button>
-              <button class="keypad__key keypad__key--accent" type="button" :disabled="isSaving || isEditing" @click="saveAndAddAnother">
-                {{ isEditing ? 'Saved' : 'Save +' }}
-              </button>
-
-              <button class="keypad__key" type="button" @click="appendAmount('.')">.</button>
-              <button class="keypad__key" type="button" @click="appendAmount('0')">0</button>
-              <button class="keypad__key keypad__key--utility" type="button" @click="appendDoubleZero">00</button>
-              <button class="keypad__submit" type="submit" :disabled="isSaving">
-                {{ isSaving ? 'Saving' : 'Done' }}
-              </button>
-            </div>
+          <div v-if="mode === 'item'" class="editor-dock editor-dock--actions">
+            <button class="editor-action editor-action--primary" type="submit" :disabled="isSaving">
+              {{ isSaving ? 'Creating' : isEditing ? 'Update expense' : 'Create expense' }}
+            </button>
           </div>
 
           <div v-else class="editor-dock editor-dock--collection">
-            <button class="collection-submit" type="submit" :disabled="isSaving">{{ isSaving ? 'Saving' : 'Done' }}</button>
+            <button class="collection-submit collection-submit--full" type="submit" :disabled="isSaving">{{ isSaving ? 'Saving' : 'Done' }}</button>
           </div>
         </form>
       </section>
@@ -452,20 +663,24 @@ onMounted(async () => {
 
 <style scoped>
 .editor-screen {
-  min-height: 100dvh;
-  height: 100dvh;
+  --editor-field-height: 52px;
+  --editor-field-radius: 18px;
+  --editor-field-padding-x: 16px;
+  --editor-field-border: rgba(255, 255, 255, 0.08);
+  --editor-field-surface: rgba(255, 255, 255, 0.045);
+  --editor-field-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding:
     max(10px, env(safe-area-inset-top))
     14px
-    max(12px, env(safe-area-inset-bottom));
+    calc(var(--tabbar-bottom-safe) + max(16px, env(safe-area-inset-bottom)));
   background:
     radial-gradient(circle at top, rgba(255, 198, 88, 0.16), transparent 28%),
     linear-gradient(180deg, #141518 0%, #0b0c0f 100%);
   color: #f7f4ef;
-  overflow: hidden;
 }
 
 .editor-topbar {
@@ -511,11 +726,20 @@ onMounted(async () => {
 }
 
 .editor-shell {
-  flex: 1 1 auto;
-  min-height: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
   gap: 10px;
+}
+
+.mini-field--spacious {
+  margin-top: 16px;
+}
+
+.mini-input--textarea {
+  min-height: 108px;
+  resize: vertical;
+  line-height: 1.5;
+  padding-top: 14px;
 }
 
 .editor-card {
@@ -530,29 +754,25 @@ onMounted(async () => {
 }
 
 .editor-card--fields {
-  min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .editor-form,
 .editor-state {
-  flex: 1 1 auto;
-  min-height: 0;
+  width: 100%;
 }
 
 .editor-form {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  min-height: 100%;
 }
 
 .editor-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
   display: grid;
-  gap: 10px;
-  padding: 14px 14px 10px;
+  align-content: start;
+  gap: 12px;
+  padding: 14px 14px 20px;
 }
 
 .editor-panel {
@@ -595,15 +815,46 @@ onMounted(async () => {
   gap: 6px;
 }
 
+.merchant-field {
+  display: grid;
+  gap: 6px;
+}
+
 .mini-input {
   width: 100%;
-  min-height: 50px;
-  padding: 0 14px;
-  border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.04);
+  min-height: var(--editor-field-height);
+  padding: 0 var(--editor-field-padding-x);
+  border-radius: var(--editor-field-radius);
+  border: 1px solid var(--editor-field-border);
+  background: var(--editor-field-surface);
+  box-shadow: var(--editor-field-shadow);
   color: inherit;
   font-size: 0.96rem;
+  line-height: 1.35;
+  box-sizing: border-box;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.mini-input::placeholder {
+  color: rgba(255, 255, 255, 0.32);
+}
+
+.mini-input:focus {
+  outline: 0;
+  border-color: rgba(255, 208, 87, 0.34);
+  box-shadow:
+    0 0 0 4px rgba(255, 208, 87, 0.1),
+    var(--editor-field-shadow);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mini-input[type='date'] {
+  color-scheme: dark;
+}
+
+.mini-input[type='date']::-webkit-calendar-picker-indicator {
+  opacity: 0.9;
+  filter: invert(1);
 }
 
 .mini-input--hero {
@@ -615,6 +866,39 @@ onMounted(async () => {
 .category-zone {
   display: grid;
   gap: 10px;
+}
+
+.merchant-suggestions {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(17, 18, 21, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.merchant-suggestion {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.merchant-suggestion strong {
+  font-size: 0.88rem;
+}
+
+.merchant-suggestion span,
+.merchant-hint {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.58);
 }
 
 .category-zone__header,
@@ -636,14 +920,21 @@ onMounted(async () => {
   background: rgba(255, 255, 255, 0.05);
 }
 
+.category-action--edit {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
 .category-action:disabled {
   color: rgba(255, 255, 255, 0.26);
 }
 
 .category-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  align-items: stretch;
 }
 
 .category-tile {
@@ -665,6 +956,9 @@ onMounted(async () => {
 }
 
 .category-tile__icon {
+  min-height: 20px;
+  display: grid;
+  place-items: center;
   font-size: 1rem;
   line-height: 1;
 }
@@ -677,23 +971,43 @@ onMounted(async () => {
 
 .category-creator {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 78px auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   align-items: end;
 }
 
-.mini-field--icon .mini-input {
+.mini-field--icon-input {
+  gap: 8px;
+}
+
+.mini-input--icon {
   text-align: center;
+  font-size: 1.25rem;
+}
+
+.mini-field__hint {
+  color: rgba(255, 255, 255, 0.44);
+  font-size: 0.72rem;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .amount-panel__display {
-  position: relative;
-  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 18px;
   border-radius: 24px;
   background:
     radial-gradient(circle at top right, rgba(255, 208, 87, 0.1), transparent 38%),
     rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.amount-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .amount-panel__display span {
@@ -710,10 +1024,43 @@ onMounted(async () => {
   letter-spacing: -0.05em;
 }
 
+.amount-panel__field {
+  display: grid;
+  gap: 8px;
+}
+
+.amount-panel__field span {
+  color: rgba(255, 255, 255, 0.54);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.amount-panel__input {
+  width: 100%;
+  min-height: 60px;
+  padding: 0 var(--editor-field-padding-x);
+  border: 1px solid var(--editor-field-border);
+  border-radius: var(--editor-field-radius);
+  background: var(--editor-field-surface);
+  box-shadow: var(--editor-field-shadow);
+  color: inherit;
+  font-size: 1.2rem;
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.amount-panel__input::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.amount-panel__input:focus {
+  outline: 0;
+  border-color: rgba(255, 208, 87, 0.36);
+  box-shadow: 0 0 0 4px rgba(255, 208, 87, 0.08);
+}
+
 .amount-panel__clear {
-  position: absolute;
-  top: 14px;
-  right: 14px;
   border: 0;
   background: transparent;
   color: rgba(255, 255, 255, 0.58);
@@ -723,26 +1070,30 @@ onMounted(async () => {
 
 .editor-dock {
   flex-shrink: 0;
-  padding: 10px 14px 0;
+  position: sticky;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 4;
+  padding: 12px 14px 2px;
   background:
-    linear-gradient(180deg, rgba(12, 13, 16, 0) 0%, rgba(12, 13, 16, 0.7) 12%, rgba(12, 13, 16, 1) 100%);
+    linear-gradient(180deg, rgba(12, 13, 16, 0) 0%, rgba(12, 13, 16, 0.78) 18%, rgba(12, 13, 16, 0.96) 100%);
+}
+
+.editor-dock--actions {
+  display: flex;
+  justify-content: center;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
 .editor-dock--collection {
-  padding-bottom: 2px;
+  display: flex;
+  justify-content: center;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 
-.keypad {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding-bottom: max(6px, env(safe-area-inset-bottom));
-}
-
-.keypad__key,
-.keypad__submit,
+.editor-action,
 .collection-submit {
   min-height: 64px;
+  width: min(100%, 240px);
   border: 0;
   border-radius: 22px;
   font-size: 1.05rem;
@@ -750,26 +1101,25 @@ onMounted(async () => {
   color: inherit;
 }
 
-.keypad__key {
+.editor-action {
   background: rgba(255, 255, 255, 0.055);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-.keypad__key--utility {
-  font-size: 0.86rem;
-  color: rgba(255, 255, 255, 0.78);
+.editor-action--secondary {
+  font-size: 0.92rem;
+  color: rgba(255, 255, 255, 0.82);
 }
 
-.keypad__key--accent {
-  font-size: 0.86rem;
-  color: #17120a;
-  background: linear-gradient(180deg, #ffd45f 0%, #ffbf3a 100%);
-}
-
-.keypad__submit,
+.editor-action--primary,
 .collection-submit {
   color: #17120a;
-  background: linear-gradient(180deg, #ff8a65 0%, #e06d52 100%);
+  background: linear-gradient(180deg, #ffd45f 0%, #ffbf3a 100%);
+  box-shadow: 0 12px 28px rgba(255, 191, 58, 0.18);
+}
+
+.collection-submit--full {
+  width: 100%;
 }
 
 .editor-error {
@@ -799,11 +1149,10 @@ onMounted(async () => {
   }
 
   .category-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .keypad__key,
-  .keypad__submit,
+  .editor-action,
   .collection-submit {
     min-height: 58px;
   }

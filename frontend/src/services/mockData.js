@@ -1,4 +1,5 @@
 const currency = 'USD'
+const builtInCategoryIcons = new Set(['utensils', 'car', 'plane', 'bolt', 'heart', 'home', 'gift', 'wallet', 'stroller', 'gamepad', 'pill', 'paw', 'tag'])
 
 const today = new Date()
 const todayIso = today.toISOString().slice(0, 10)
@@ -19,6 +20,32 @@ function money(value) {
 
 function deepClone(value) {
   return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value))
+}
+
+function splitGraphemes(value) {
+  const normalized = String(value || '').trim()
+  if (!normalized) return []
+
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(normalized), (entry) => entry.segment)
+  }
+
+  return Array.from(normalized)
+}
+
+function normalizeCategoryIcon(value) {
+  return splitGraphemes(value).join('')
+}
+
+function validateCategoryIcon(value) {
+  const normalized = String(value || '').trim()
+  if (builtInCategoryIcons.has(normalized)) {
+    return
+  }
+
+  if (splitGraphemes(value).length !== 1) {
+    throw new Error('Icon must be a single symbol or built-in icon name')
+  }
 }
 
 function buildSeed() {
@@ -45,6 +72,7 @@ function buildSeed() {
       {
         id: 1,
         name: 'Tokyo Trip',
+        notes: 'Flights, hotel, and transit for the long weekend.',
         expense_category_id: 3,
         start_date: formatDate(-8),
         end_date: formatDate(-3),
@@ -55,6 +83,7 @@ function buildSeed() {
       {
         id: 2,
         name: 'March supplies',
+        notes: '',
         expense_category_id: 1,
         start_date: formatDate(-12),
         end_date: formatDate(-9),
@@ -66,10 +95,10 @@ function buildSeed() {
     items: [
       {
         id: 1,
-        name: 'Hotel',
+        merchant: 'Hotel Groove',
         amount: 220,
         expense_date: formatDate(-8),
-        notes: 'Shibuya stay',
+        notes: 'Hotel',
         metadata: { receipt: true },
         expense_category_id: 3,
         expense_collection_id: 1,
@@ -79,10 +108,10 @@ function buildSeed() {
       },
       {
         id: 2,
-        name: 'Train card top-up',
+        merchant: 'JR East',
         amount: 48.5,
         expense_date: formatDate(-7),
-        notes: '',
+        notes: 'Train',
         metadata: {},
         expense_category_id: 2,
         expense_collection_id: 1,
@@ -92,10 +121,10 @@ function buildSeed() {
       },
       {
         id: 3,
-        name: 'Lunch',
+        merchant: 'Ippudo',
         amount: 18.5,
         expense_date: formatDate(-1),
-        notes: 'Ramen near the office',
+        notes: 'Ramen',
         metadata: {},
         expense_category_id: 1,
         expense_collection_id: null,
@@ -105,10 +134,10 @@ function buildSeed() {
       },
       {
         id: 4,
-        name: 'Internet',
+        merchant: 'Comcast',
         amount: 74,
         expense_date: formatDate(-2),
-        notes: 'Monthly plan',
+        notes: 'Internet',
         metadata: {},
         expense_category_id: 4,
         expense_collection_id: null,
@@ -118,10 +147,10 @@ function buildSeed() {
       },
       {
         id: 5,
-        name: 'Groceries',
+        merchant: 'Costco',
         amount: 62.15,
         expense_date: formatDate(-4),
-        notes: '',
+        notes: 'Groceries',
         metadata: {},
         expense_category_id: 1,
         expense_collection_id: 2,
@@ -131,10 +160,10 @@ function buildSeed() {
       },
       {
         id: 6,
-        name: 'Bandages',
+        merchant: 'Walgreens',
         amount: 9.2,
         expense_date: formatDate(-5),
-        notes: 'Pharmacy',
+        notes: 'Bandages',
         metadata: {},
         expense_category_id: 5,
         expense_collection_id: null,
@@ -166,6 +195,17 @@ function nextId(kind) {
 
 function categoryFor(id) {
   return state.categories.find((category) => category.id === id) ?? null
+}
+
+function userFor(id) {
+  if (!id) return currentSessionUser()
+  if (state.sessionUser?.id === id) return currentSessionUser()
+
+  return {
+    id,
+    name: `Member ${id}`,
+    avatar_url: '',
+  }
 }
 
 function collectionItems(collectionId) {
@@ -205,7 +245,7 @@ function normalizeCollection(collection) {
   return {
     ...deepClone(collection),
     total: money(collection.total),
-    user: currentSessionUser(),
+    user: userFor(collection.user_id),
     items_count: items.length,
     category: category
       ? {
@@ -224,7 +264,7 @@ function normalizeItem(item) {
   return {
     ...deepClone(item),
     amount: money(item.amount),
-    user: currentSessionUser(),
+    user: userFor(item.user_id),
     category: category
       ? {
           id: category.id,
@@ -368,10 +408,18 @@ function lookupUserByEmail({ email }) {
 }
 
 function createCategory(payload) {
+  const normalizedName = String(payload.name || '').trim().toLowerCase()
+  const duplicate = state.categories.find((entry) => entry.name.trim().toLowerCase() === normalizedName)
+  if (duplicate) {
+    throw new Error('Name has already been taken')
+  }
+
+  validateCategoryIcon(payload.icon)
+
   const category = {
     id: nextId('category'),
     name: payload.name.trim(),
-    icon: payload.icon?.trim() || 'tag',
+    icon: normalizeCategoryIcon(payload.icon),
     user_id: 1,
     ledger_id: 1,
   }
@@ -384,8 +432,18 @@ function updateCategory(id, payload) {
   const category = state.categories.find((entry) => entry.id === Number(id))
   if (!category) return null
 
-  category.name = payload.name?.trim() ?? category.name
-  category.icon = payload.icon?.trim() ?? category.icon
+  if (payload.name !== undefined) {
+    const normalizedName = String(payload.name || '').trim().toLowerCase()
+    const duplicate = state.categories.find((entry) => entry.id !== Number(id) && entry.name.trim().toLowerCase() === normalizedName)
+    if (duplicate) {
+      throw new Error('Name has already been taken')
+    }
+    category.name = payload.name.trim()
+  }
+  if (payload.icon !== undefined) {
+    validateCategoryIcon(payload.icon)
+    category.icon = normalizeCategoryIcon(payload.icon)
+  }
   return deepClone(category)
 }
 
@@ -405,6 +463,7 @@ function createCollection(payload) {
   const collection = {
     id: nextId('collection'),
     name: payload.name.trim(),
+    notes: payload.notes?.trim() || '',
     expense_category_id: Number(payload.expense_category_id),
     start_date: payload.start_date || todayIso,
     end_date: payload.end_date || payload.start_date || todayIso,
@@ -422,6 +481,7 @@ function updateCollection(id, payload) {
   if (!collection) return null
 
   if (payload.name !== undefined) collection.name = payload.name.trim()
+  if (payload.notes !== undefined) collection.notes = payload.notes.trim()
   if (payload.expense_category_id !== undefined) collection.expense_category_id = Number(payload.expense_category_id)
   if (payload.start_date !== undefined) collection.start_date = payload.start_date
   if (payload.end_date !== undefined) collection.end_date = payload.end_date
@@ -453,7 +513,7 @@ function listItems() {
 function createItem(payload) {
   const item = {
     id: nextId('item'),
-    name: payload.name.trim(),
+    merchant: payload.merchant.trim(),
     amount: Number(payload.amount),
     expense_date: payload.expense_date || todayIso,
     notes: payload.notes?.trim() || '',
@@ -480,7 +540,7 @@ function updateItem(id, payload) {
 
   const previousCollectionId = item.expense_collection_id
 
-  if (payload.name !== undefined) item.name = payload.name.trim()
+  if (payload.merchant !== undefined) item.merchant = payload.merchant.trim()
   if (payload.amount !== undefined) item.amount = Number(payload.amount)
   if (payload.expense_date !== undefined) item.expense_date = payload.expense_date
   if (payload.notes !== undefined) item.notes = payload.notes.trim()
@@ -686,8 +746,25 @@ function buildCombinedList({ search = '', sort = 'recent', page = 1, per_page = 
               icon: category.icon,
             }
           : null,
+        user: userFor(collection.user_id),
         subtitle: `${items.length} item${items.length === 1 ? '' : 's'}`,
         notes: '',
+        expense_items: items.map((item) => ({
+          id: item.id,
+          merchant: item.merchant,
+          amount: money(item.amount),
+          expense_date: item.expense_date,
+          expense_collection_id: collection.id,
+          notes: item.notes || '',
+          category: categoryFor(item.expense_category_id)
+            ? {
+                id: categoryFor(item.expense_category_id).id,
+                name: categoryFor(item.expense_category_id).name,
+                icon: categoryFor(item.expense_category_id).icon,
+              }
+            : null,
+          user: userFor(item.user_id),
+        })),
       }
     }),
     ...standaloneItems.map((item) => {
@@ -695,7 +772,7 @@ function buildCombinedList({ search = '', sort = 'recent', page = 1, per_page = 
       return {
         record_type: 'item',
         id: item.id,
-        title: item.name,
+        title: item.merchant,
         amount: money(item.amount),
         date: item.expense_date,
         category: category
@@ -705,6 +782,7 @@ function buildCombinedList({ search = '', sort = 'recent', page = 1, per_page = 
               icon: category.icon,
             }
           : null,
+        user: userFor(item.user_id),
         subtitle: item.notes || 'Standalone expense',
         notes: item.notes || '',
       }
@@ -737,6 +815,29 @@ function buildCombinedList({ search = '', sort = 'recent', page = 1, per_page = 
     has_next_page: start + pageSize < sorted.length,
     items,
   }
+}
+
+function getMerchantSuggestions({ expense_category_id, query = '' }) {
+  const categoryId = Number(expense_category_id)
+  const normalizedQuery = query.trim().toLowerCase()
+  const cutoff = new Date(today)
+  cutoff.setMonth(cutoff.getMonth() - 2)
+  const cutoffIso = cutoff.toISOString().slice(0, 10)
+
+  const merchants = state.items
+    .filter((item) => item.expense_category_id === categoryId)
+    .filter((item) => item.expense_date >= cutoffIso)
+    .filter((item) => item.merchant)
+    .filter((item) => item.merchant.toLowerCase().startsWith(normalizedQuery))
+    .sort((left, right) => right.expense_date.localeCompare(left.expense_date))
+    .reduce((list, item) => {
+      if (!list.some((entry) => entry.merchant === item.merchant)) {
+        list.push({ merchant: item.merchant, usage_count: 1 })
+      }
+      return list
+    }, [])
+
+  return { merchants: merchants.slice(0, 8) }
 }
 
 function readMockSession() {
@@ -831,6 +932,7 @@ export const mockApi = {
   updateCollection,
   deleteCollection,
   listItems,
+  getMerchantSuggestions,
   createItem,
   updateItem,
   deleteItem,

@@ -12,6 +12,8 @@ class User < ApplicationRecord
   has_many :expense_categories, dependent: :restrict_with_exception
   has_many :expense_collections, dependent: :restrict_with_exception
   has_many :expense_items, dependent: :restrict_with_exception
+  has_many :ai_threads, dependent: :restrict_with_exception
+  has_many :expense_entry_drafts, dependent: :restrict_with_exception
   has_one_attached :avatar
 
   normalizes :email, with: ->(email) { email.to_s.strip.downcase }

@@ -5,6 +5,8 @@ class ExpenseCategory < ApplicationRecord
   SCOPE_GLOBAL = "global".freeze
   SCOPE_CUSTOM = "custom".freeze
 
+  BUILT_IN_ICON_NAMES = %w[utensils car plane bolt heart home gift wallet stroller gamepad pill paw tag].freeze
+
   GLOBAL_DEFAULTS = [
     { name: "Dining", icon: "🍽️" },
     { name: "Pets", icon: "🐾" },
@@ -33,6 +35,7 @@ class ExpenseCategory < ApplicationRecord
   validates :icon, presence: true
   validate :scope_integrity
   validate :name_is_unique_for_scope
+  validate :icon_is_single_symbol
 
   def soft_delete!
     if expense_collections.active.exists? || expense_items.active.exists?
@@ -54,7 +57,9 @@ class ExpenseCategory < ApplicationRecord
   private
 
   def apply_defaults
+    self.name = name.to_s.strip
     self.scope_kind = SCOPE_CUSTOM if scope_kind.blank?
+    self.icon = icon.to_s.strip
     self.icon = DEFAULT_ICON if icon.blank?
   end
 
@@ -72,7 +77,8 @@ class ExpenseCategory < ApplicationRecord
   def name_is_unique_for_scope
     return if name.blank?
 
-    scope = self.class.active.where(name:)
+    normalized_name = name.strip.downcase
+    scope = self.class.active.where("LOWER(TRIM(name)) = ?", normalized_name)
     scope = if global?
       scope.where(scope_kind: SCOPE_GLOBAL)
     else
@@ -83,5 +89,13 @@ class ExpenseCategory < ApplicationRecord
 
     scope = scope.where.not(id:) if persisted?
     errors.add(:name, "has already been taken") if scope.exists?
+  end
+
+  def icon_is_single_symbol
+    return if icon.blank?
+    return if BUILT_IN_ICON_NAMES.include?(icon)
+
+    symbols = icon.scan(/\X/)
+    errors.add(:icon, "must be a single symbol or built-in icon name") unless symbols.length == 1
   end
 end

@@ -12,6 +12,34 @@ module Api
       render json: { expense_item: item_payload(item) }
     end
 
+    def merchant_suggestions
+      category_id = params[:expense_category_id].presence&.to_i
+      suggestions = scoped_items
+        .where(expense_category_id: category_id)
+        .where("expense_date >= ?", 2.months.ago.to_date)
+        .where.not(merchant: [ nil, "" ])
+
+      if params[:query].present?
+        normalized_query = ActiveRecord::Base.sanitize_sql_like(params[:query].to_s.strip.downcase)
+        suggestions = suggestions.where("LOWER(expense_items.merchant) LIKE ?", "#{normalized_query}%")
+      end
+
+      merchants = suggestions
+        .group(:merchant)
+        .select("expense_items.merchant, MAX(expense_items.expense_date) AS recent_expense_date, COUNT(*) AS usage_count")
+        .order(Arel.sql("recent_expense_date DESC, usage_count DESC, expense_items.merchant ASC"))
+        .limit(8)
+
+      render json: {
+        merchants: merchants.map do |entry|
+          {
+            merchant: entry.merchant,
+            usage_count: entry.attributes["usage_count"].to_i
+          }
+        end
+      }
+    end
+
     def create
       item = scoped_items.new(item_params.merge(user: current_user))
       attach_receipts(item)
@@ -41,7 +69,7 @@ module Api
 
     def item_params
       permitted = params.require(:expense_item).permit(
-        :name,
+        :merchant,
         :amount,
         :expense_date,
         :notes,
@@ -63,7 +91,7 @@ module Api
     def item_payload(item)
       {
         id: item.id,
-        name: item.name,
+        merchant: item.merchant,
         amount: format_amount(item.amount),
         expense_date: item.expense_date,
         notes: item.notes,

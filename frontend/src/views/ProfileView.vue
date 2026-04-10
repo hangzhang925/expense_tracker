@@ -1,10 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import AvatarCropDialog from '../components/AvatarCropDialog.vue'
 import AvatarBadge from '../components/AvatarBadge.vue'
 import IconGlyph from '../components/IconGlyph.vue'
 import { useAuthStore } from '../stores/auth'
+import { createCroppedAvatarFile, loadImageFromUrl } from '../utils/avatarCrop'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -14,15 +16,73 @@ const statusMessage = ref('')
 const errorMessage = ref('')
 const avatarFile = ref(null)
 const avatarPreview = ref('')
+const avatarSourcePreview = ref('')
+const avatarSourceFileName = ref('')
+const avatarImageSize = ref({ width: 0, height: 0 })
+const showAvatarCropDialog = ref(false)
 const isSaving = ref(false)
 
 const nameLength = computed(() => draftName.value.trim().length)
 const avatarFileLabel = computed(() => avatarFile.value?.name || 'Choose photo')
 
-function onAvatarChange(event) {
+function revokeBlobUrl(url) {
+  if (url?.startsWith('blob:')) {
+    URL.revokeObjectURL(url)
+  }
+}
+
+async function onAvatarChange(event) {
   const file = event.target.files?.[0]
-  avatarFile.value = file || null
-  avatarPreview.value = file ? URL.createObjectURL(file) : ''
+  event.target.value = ''
+
+  if (!file) {
+    return
+  }
+
+  errorMessage.value = ''
+  statusMessage.value = ''
+
+  const sourceUrl = URL.createObjectURL(file)
+
+  try {
+    const image = await loadImageFromUrl(sourceUrl)
+    revokeBlobUrl(avatarSourcePreview.value)
+    avatarSourcePreview.value = sourceUrl
+    avatarSourceFileName.value = file.name
+    avatarImageSize.value = {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    }
+    showAvatarCropDialog.value = true
+  } catch (error) {
+    revokeBlobUrl(sourceUrl)
+    errorMessage.value = error instanceof Error ? error.message : 'Unable to open selected image'
+  }
+}
+
+function cancelAvatarCrop() {
+  revokeBlobUrl(avatarSourcePreview.value)
+  avatarSourcePreview.value = ''
+  avatarSourceFileName.value = ''
+  avatarImageSize.value = { width: 0, height: 0 }
+  showAvatarCropDialog.value = false
+}
+
+async function applyAvatarCrop(crop) {
+  try {
+    const nextAvatarFile = await createCroppedAvatarFile({
+      sourceUrl: avatarSourcePreview.value,
+      fileName: avatarSourceFileName.value || 'avatar.png',
+      crop,
+    })
+
+    revokeBlobUrl(avatarPreview.value)
+    avatarFile.value = nextAvatarFile
+    avatarPreview.value = URL.createObjectURL(nextAvatarFile)
+    cancelAvatarCrop()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Unable to prepare avatar'
+  }
 }
 
 async function saveProfile() {
@@ -37,6 +97,7 @@ async function saveProfile() {
     })
     draftName.value = auth.displayName
     avatarFile.value = null
+    revokeBlobUrl(avatarPreview.value)
     avatarPreview.value = ''
     statusMessage.value = 'Profile updated.'
   } catch (error) {
@@ -46,6 +107,10 @@ async function saveProfile() {
   }
 }
 
+onBeforeUnmount(() => {
+  revokeBlobUrl(avatarPreview.value)
+  revokeBlobUrl(avatarSourcePreview.value)
+})
 </script>
 
 <template>
@@ -103,5 +168,15 @@ async function saveProfile() {
         </div>
       </div>
     </section>
+
+    <AvatarCropDialog
+      v-if="showAvatarCropDialog && avatarSourcePreview"
+      :image-url="avatarSourcePreview"
+      :image-width="avatarImageSize.width"
+      :image-height="avatarImageSize.height"
+      :file-name="avatarSourceFileName"
+      @cancel="cancelAvatarCrop"
+      @confirm="applyAvatarCrop"
+    />
   </div>
 </template>

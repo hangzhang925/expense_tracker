@@ -6,6 +6,21 @@ on:
     branches: [ master ]
 
 jobs:
+  architecture:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Verify architecture index is up to date
+        run: bundle exec rake architecture:check
+
   scan_ruby:
     runs-on: ubuntu-latest
 

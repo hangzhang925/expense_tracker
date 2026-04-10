@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 
+import AppSelect from '../components/AppSelect.vue'
 import CategoryPieChart from '../components/CategoryPieChart.vue'
 import IconGlyph from '../components/IconGlyph.vue'
 import MonthSelector from '../components/MonthSelector.vue'
@@ -120,27 +121,22 @@ watch(
         <div class="analytics-toolbar">
           <label class="field">
             <span class="field__label">Compare</span>
-            <select v-model="compare" class="select">
-              <option v-for="option in filters.compare_options" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </select>
+            <AppSelect v-model="compare" :options="filters.compare_options" placeholder="Select compare" />
           </label>
 
           <label class="field">
             <span class="field__label">Window</span>
-            <select v-model="months" class="select">
-              <option v-for="option in filters.trend_windows" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </select>
+            <AppSelect v-model="months" :options="filters.trend_windows" placeholder="Select range" />
           </label>
         </div>
 
         <label class="field">
           <span class="field__label">Category filter</span>
-          <select v-model="selectedCategoryId" class="select">
-            <option value="">All categories</option>
-            <option v-for="category in categoryOptions.filter((entry) => entry.id)" :key="category.id" :value="String(category.id)">
-              {{ category.name }}
-            </option>
-          </select>
+          <AppSelect
+            v-model="selectedCategoryId"
+            :options="categoryOptions.map((category) => ({ label: category.name, value: category.id ? String(category.id) : '' }))"
+            placeholder="All categories"
+          />
         </label>
 
         <TrendChart v-if="trend.series?.length" :series="trend.series" :mode="chartMode" />

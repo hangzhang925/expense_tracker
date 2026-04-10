@@ -8,12 +8,13 @@ class ExpenseItemTest < ActiveSupport::TestCase
     collection = user.expense_collections.create!(name: "Tokyo Trip", ledger:)
 
     first_item = user.expense_items.create!(
-      name: "Flight",
+      merchant: "Flight Center",
       amount: 120.50,
       expense_date: Date.new(2026, 3, 18),
       ledger:,
       expense_category: category,
-      expense_collection: collection
+      expense_collection: collection,
+      notes: "Flight"
     )
 
     collection.reload
@@ -22,12 +23,13 @@ class ExpenseItemTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 3, 18), collection.end_date
 
     second_item = user.expense_items.create!(
-      name: "Hotel",
+      merchant: "Hilton",
       amount: 300,
       expense_date: Date.new(2026, 3, 20),
       ledger:,
       expense_category: category,
-      expense_collection: collection
+      expense_collection: collection,
+      notes: "Hotel"
     )
 
     collection.reload
@@ -56,11 +58,26 @@ class ExpenseItemTest < ActiveSupport::TestCase
     global = ExpenseCategory.create!(name: "餐饮-测试", icon: "🍜", scope_kind: ExpenseCategory::SCOPE_GLOBAL, status: "active")
 
     item = user.expense_items.new(
-      name: "Lunch",
+      merchant: "Lunch Place",
       amount: 25,
       expense_date: Date.new(2026, 3, 1),
       ledger:,
       expense_category: global
+    )
+
+    assert item.valid?
+  end
+
+  test "allows merchant to be blank" do
+    user = create_user_with_ledger(email: "owner3@example.com", name: "Owner 3", identifier: "owner-sub-3")
+    ledger = user.default_ledger
+    category = user.expense_categories.create!(name: "Food", icon: "utensils", ledger:)
+
+    item = user.expense_items.new(
+      amount: 10,
+      expense_date: Date.new(2026, 3, 1),
+      ledger:,
+      expense_category: category
     )
 
     assert item.valid?

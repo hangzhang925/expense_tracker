@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
+ActiveRecord::Schema[8.1].define(version: 2026_04_05_170000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -39,6 +39,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
   end
 
+  create_table "ai_messages", force: :cascade do |t|
+    t.integer "ai_thread_id", null: false
+    t.text "content", default: "", null: false
+    t.datetime "created_at", null: false
+    t.string "role", null: false
+    t.string "status", default: "completed", null: false
+    t.string "tool_name"
+    t.json "tool_payload", default: {}, null: false
+    t.datetime "updated_at", null: false
+    t.index ["ai_thread_id", "created_at"], name: "index_ai_messages_on_ai_thread_id_and_created_at"
+    t.index ["ai_thread_id"], name: "index_ai_messages_on_ai_thread_id"
+  end
+
+  create_table "ai_threads", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "last_message_at"
+    t.integer "ledger_id", null: false
+    t.string "status", default: "active", null: false
+    t.string "title", default: "New expense", null: false
+    t.datetime "updated_at", null: false
+    t.integer "user_id", null: false
+    t.index ["ledger_id", "last_message_at"], name: "index_ai_threads_on_ledger_id_and_last_message_at"
+    t.index ["ledger_id"], name: "index_ai_threads_on_ledger_id"
+    t.index ["user_id", "status"], name: "index_ai_threads_on_user_id_and_status"
+    t.index ["user_id"], name: "index_ai_threads_on_user_id"
+  end
+
   create_table "expense_categories", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "icon", null: false
@@ -61,6 +88,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
     t.integer "expense_category_id"
     t.integer "ledger_id", null: false
     t.string "name", null: false
+    t.text "notes"
     t.date "start_date"
     t.string "status", default: "active", null: false
     t.decimal "total", precision: 12, scale: 2, default: "0.0", null: false
@@ -73,6 +101,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
     t.index ["user_id"], name: "index_expense_collections_on_user_id"
   end
 
+  create_table "expense_entry_drafts", force: :cascade do |t|
+    t.integer "ai_thread_id", null: false
+    t.decimal "amount", precision: 12, scale: 2
+    t.integer "confirmed_expense_item_id"
+    t.datetime "created_at", null: false
+    t.integer "expense_category_id"
+    t.integer "expense_collection_id"
+    t.date "expense_date"
+    t.boolean "has_receipt"
+    t.integer "ledger_id", null: false
+    t.string "merchant_name"
+    t.json "metadata", default: {}, null: false
+    t.boolean "needs_receipt"
+    t.text "notes"
+    t.integer "source_message_id"
+    t.string "status", default: "draft", null: false
+    t.datetime "updated_at", null: false
+    t.integer "user_id", null: false
+    t.index ["ai_thread_id", "status"], name: "index_expense_entry_drafts_on_ai_thread_id_and_status"
+    t.index ["ai_thread_id"], name: "index_expense_entry_drafts_on_ai_thread_id"
+    t.index ["confirmed_expense_item_id"], name: "index_expense_entry_drafts_on_confirmed_expense_item_id"
+    t.index ["expense_category_id"], name: "index_expense_entry_drafts_on_expense_category_id"
+    t.index ["expense_collection_id"], name: "index_expense_entry_drafts_on_expense_collection_id"
+    t.index ["ledger_id", "status"], name: "index_expense_entry_drafts_on_ledger_id_and_status"
+    t.index ["ledger_id"], name: "index_expense_entry_drafts_on_ledger_id"
+    t.index ["source_message_id"], name: "index_expense_entry_drafts_on_source_message_id"
+    t.index ["user_id"], name: "index_expense_entry_drafts_on_user_id"
+  end
+
   create_table "expense_items", force: :cascade do |t|
     t.decimal "amount", precision: 12, scale: 2, null: false
     t.datetime "created_at", null: false
@@ -80,8 +137,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
     t.integer "expense_collection_id"
     t.date "expense_date", null: false
     t.integer "ledger_id", null: false
+    t.string "merchant"
     t.json "metadata", default: {}, null: false
-    t.string "name", null: false
     t.text "notes"
     t.string "status", default: "active", null: false
     t.datetime "updated_at", null: false
@@ -89,6 +146,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
     t.index ["expense_category_id"], name: "index_expense_items_on_expense_category_id"
     t.index ["expense_collection_id"], name: "index_expense_items_on_expense_collection_id"
     t.index ["expense_date"], name: "index_expense_items_on_expense_date"
+    t.index ["ledger_id", "merchant"], name: "index_expense_items_on_ledger_id_and_merchant"
     t.index ["ledger_id"], name: "index_expense_items_on_ledger_id"
     t.index ["user_id"], name: "index_expense_items_on_user_id"
   end
@@ -133,11 +191,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_04_02_221500) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "ai_messages", "ai_threads"
+  add_foreign_key "ai_threads", "ledgers"
+  add_foreign_key "ai_threads", "users"
   add_foreign_key "expense_categories", "ledgers"
   add_foreign_key "expense_categories", "users"
   add_foreign_key "expense_collections", "expense_categories"
   add_foreign_key "expense_collections", "ledgers"
   add_foreign_key "expense_collections", "users"
+  add_foreign_key "expense_entry_drafts", "ai_messages", column: "source_message_id"
+  add_foreign_key "expense_entry_drafts", "ai_threads"
+  add_foreign_key "expense_entry_drafts", "expense_categories"
+  add_foreign_key "expense_entry_drafts", "expense_collections"
+  add_foreign_key "expense_entry_drafts", "expense_items", column: "confirmed_expense_item_id"
+  add_foreign_key "expense_entry_drafts", "ledgers"
+  add_foreign_key "expense_entry_drafts", "users"
   add_foreign_key "expense_items", "expense_categories"
   add_foreign_key "expense_items", "expense_collections"
   add_foreign_key "expense_items", "ledgers"

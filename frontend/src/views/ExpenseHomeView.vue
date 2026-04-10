@@ -6,7 +6,7 @@ import AvatarBadge from '../components/AvatarBadge.vue'
 import IconGlyph from '../components/IconGlyph.vue'
 import { api } from '../services/api'
 import { useAuthStore } from '../stores/auth'
-import { formatCurrency, formatMonthLabel, formatShortDate, monthKeyFromDate } from '../utils/format'
+import { formatCurrency, formatMonthLabel, formatShortDate, monthKeyFromDate, truncateDisplayText } from '../utils/format'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -106,11 +106,12 @@ const visibleRecords = computed(() => {
           record_type: 'collection-item',
           parent_collection_id: record.id,
           parent_title: record.title,
-          title: item.name,
+          merchant: item.merchant,
           amount: Number(item.amount || 0),
           date: item.expense_date,
           category: item.category || null,
           notes: item.notes || '',
+          user: item.user || null,
         })),
       ]
     }),
@@ -121,6 +122,10 @@ const summaryMeta = computed(() => [
   `Expense: ${formatCurrency(summaryOverview.value.totals.expense)}`,
   `Collection: ${summaryOverview.value.totals.groups_count || 0}`,
 ])
+
+function notePreview(notes) {
+  return truncateDisplayText(notes, 5)
+}
 
 async function loadSummaryOverview() {
   if (!auth.activeLedgerId) {
@@ -379,13 +384,12 @@ watch(sort, loadRecords)
 
           <div class="feed-row__body">
             <div class="feed-row__title">
-              <strong>{{ record.title }}</strong>
+              <strong>{{ record.category?.name || (record.record_type === 'collection' ? 'Collection' : 'Expense') }}</strong>
               <span>{{ formatShortDate(record.date) }}</span>
             </div>
             <div class="feed-row__meta">
-              <span class="feed-row__category">
-                {{ record.record_type === 'collection' ? `${record.expense_items?.length || 0} items` : record.category?.name || 'Expense' }}
-              </span>
+              <span class="feed-row__category">{{ record.merchant || record.title || 'Unknown merchant' }}</span>
+              <span v-if="record.notes" class="feed-row__notes">{{ notePreview(record.notes) }}</span>
               <span v-if="record.record_type === 'collection-item'" class="feed-row__parent">{{ record.parent_title }}</span>
               <span v-if="record.user" class="feed-row__creator">
                 <AvatarBadge :user="record.user" size="xs" />
@@ -396,7 +400,6 @@ watch(sort, loadRecords)
 
           <div class="feed-row__amount">
             <strong>{{ formatCurrency(record.amount) }}</strong>
-            <span>{{ record.record_type === 'collection' ? 'Collection' : 'Expense' }}</span>
           </div>
         </button>
       </div>
@@ -700,6 +703,7 @@ watch(sort, loadRecords)
 }
 
 .feed-row__category,
+.feed-row__notes,
 .feed-row__parent {
   overflow: hidden;
   text-overflow: ellipsis;

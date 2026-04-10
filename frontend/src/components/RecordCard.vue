@@ -1,6 +1,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 
+import AvatarBadge from './AvatarBadge.vue'
 import IconGlyph from './IconGlyph.vue'
 import { formatShortDate } from '../utils/format'
 
@@ -44,8 +45,14 @@ function openEditor() {
         <span>{{ formatShortDate(record.date) }}</span>
       </div>
       <p>{{ record.subtitle }}</p>
-      <div v-if="record.category" class="record-card__category">
-        <span>{{ record.category.name }}</span>
+      <div class="record-card__footer">
+        <div v-if="record.category" class="record-card__category">
+          <span>{{ record.category.name }}</span>
+        </div>
+        <div v-if="record.user" class="record-card__creator">
+          <AvatarBadge :user="record.user" size="xs" />
+          <span>{{ record.user.name }}</span>
+        </div>
       </div>
     </div>
 

@@ -11,13 +11,11 @@ class ExpenseItem < ApplicationRecord
 
   has_many_attached :receipts
 
-  validates :name, presence: true
   validates :amount, numericality: { greater_than: 0 }
   validates :expense_date, presence: true
   validate :category_belongs_to_ledger
   validate :collection_belongs_to_ledger
   validate :receipts_are_valid
-
   after_save_commit :recalculate_related_collections_after_save
 
   def receipt_urls
