@@ -39,7 +39,7 @@ gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 # Avoid auto-requiring libvips on boot; Active Storage will load the selected processor on demand.
-gem "image_processing", "~> 1.2", require: false
+gem "image_processing", "~> 2.0", require: false
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
